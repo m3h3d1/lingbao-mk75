@@ -1,38 +1,36 @@
 #!/usr/bin/env python3
-"""Locate the wired MK75's vendor HID interface and optionally read its configuration."""
+"""Locate the wired MK75's vendor HID interface and manage its lighting."""
 
 import argparse
 import fcntl
+import json
 import os
+import subprocess
 from pathlib import Path
 
 from protocol import (
-    EFFECT_MODES, describe_lighting, read_colors, read_config, read_key_map, set_color,
-    update_lighting,
+    BRIGHTNESS_EFFECTS, COLOR_SLOTS, EFFECT_MODES, SPEED_EFFECTS, apply_profile, describe_lighting,
+    lighting_profile, read_colors, read_config, read_key_map, set_color,
+    update_lighting, validate_profile,
 )
 
+EFFECT_NAMES = {
+    1: "Fixed_on", 2: "Rainbow", 3: "Respire", 4: "Self-define",
+    5: "Rotating windmill", 6: "Sine_wave", 7: "OFF", 8: "Colorful waterfall",
+    9: "Rotating storm", 10: "Raindrops", 11: "Ripples_shining", 12: "Blossoming",
+    13: "Reaction", 14: "Stars_twinkle", 15: "Unlabeled (tc_kb_led28)",
+    16: "Unlabeled (tc_kb_led30)", 17: "Retinue scanning",
+    18: "Unlabeled (tc_kb_led29)", 21: "Custom colors (verified on MK75)",
+}
+KEY_SLOTS = {"esc": 0, "a": 9, "space": 35}
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    operation = parser.add_mutually_exclusive_group()
-    operation.add_argument("--read-config", action="store_true", help="query configuration and print the validated block")
-    operation.add_argument("--read-key-map", action="store_true", help="show populated matrix slots and raw key entries")
-    operation.add_argument("--read-colors", action="store_true", help="show saved RGB values by slot")
-    operation.add_argument("--set-color", nargs=2, metavar=("SLOT", "RRGGBB"), help="set one saved color in effect 4")
-    operation.add_argument("--set-brightness", type=int, choices=range(5), metavar="0–4")
-    operation.add_argument("--set-speed", type=int, choices=range(5), metavar="0–4")
-    operation.add_argument("--set-effect", type=int, choices=EFFECT_MODES)
-    parser.add_argument("--device", type=Path, help="wired HID device path, required for writes")
-    args = parser.parse_args()
-    if args.set_color:
-        slot_text, color_text = args.set_color
-        try:
-            slot = int(slot_text)
-            color = bytes.fromhex(color_text)
-        except ValueError:
-            parser.error("--set-color requires a decimal slot and six RGB hex digits")
-        if not 0 <= slot < 128 or len(color_text) != 6 or len(color) != 3:
-            parser.error("--set-color requires slot 0–127 and six RGB hex digits")
+WIRELESS_IDS = {
+    "0005:00003554:0000FA07": "MK75 Bluetooth (3554:fa07)",
+    "0003:00003554:0000FA09": "Possible MK75 receiver (3554:fa09)",
+}
+
+
+def discover_devices():
     matches = []
     for entry in sorted(Path("/sys/class/hidraw").glob("hidraw*")):
         device = entry / "device"
@@ -40,63 +38,204 @@ def main():
             properties = dict(
                 line.split("=", 1) for line in (device / "uevent").read_text().splitlines()
             )
-            if properties.get("HID_ID") != "0003:0000258A:0000010C":
+            hid_id = properties.get("HID_ID")
+            if hid_id in WIRELESS_IDS:
+                print(f"{WIRELESS_IDS[hid_id]} on /dev/{entry.name}. Connect USB for settings.")
+                continue
+            if hid_id != "0003:0000258A:0000010C":
                 continue
             interface = device.resolve().parent
             if (interface / "bInterfaceNumber").read_text().strip() != "01":
                 continue
         except FileNotFoundError:
-            # A device can disappear while sysfs is being read.
             continue
+        matches.append((Path("/dev") / entry.name, properties.get("HID_NAME", "MK75 candidate")))
+    return matches
 
-        node = Path("/dev") / entry.name
-        matches.append(node)
-        print(f"{properties['HID_NAME']} (258a:010c), USB interface 01")
-        print(f"Device node: {node}")
-        if not node.exists():
+
+def select_device(matches, selected):
+    if selected is not None:
+        for node, _name in matches:
+            if node == selected:
+                return node
+        raise ValueError(f"{selected}: device is not currently discovered; rerun discovery after reconnecting")
+    if not matches:
+        raise ValueError("No matching wired HID interface found; check USB connection and rerun discovery")
+    if len(matches) > 1:
+        paths = ", ".join(str(node) for node, _name in matches)
+        raise ValueError(f"Multiple matching devices found ({paths}); select one with --device")
+    return matches[0][0]
+
+
+def parse_profile(path, parser):
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("duplicate profile field")
+        return fields
+
+    try:
+        profile = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
+        validate_profile(profile)
+    except (OSError, ValueError) as error:
+        parser.error(f"invalid profile {path}: {error}")
+    return profile
+
+
+def music_pulse(device, config):
+    original_effect = config[10]
+
+    def send(intensity):
+        report = bytearray(520)
+        report[:8] = bytes.fromhex("06 08 00 00 01 00 05 00")
+        report[8:13] = bytes((intensity, 0, 0, 1, 0))
+        fcntl.ioctl(device, 0xC2084806, report)
+
+    process = None
+    try:
+        update_lighting(device, config, None, None, 7)
+        process = subprocess.Popen(
+            ["parec", "--format=s16le", "--rate=8000", "--channels=1"],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        )
+        while True:
+            samples = process.stdout.read(640)
+            if not samples:
+                raise ValueError("Audio capture stopped")
+            peak = max(
+                (abs(int.from_bytes(samples[i:i + 2], "little", signed=True))
+                 for i in range(0, len(samples) - 1, 2)),
+                default=0,
+            )
+            send(min(255, peak // 128))
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if process is not None:
+            process.terminate()
+            process.wait()
+        try:
+            send(0)
+        finally:
+            if original_effect != 7:
+                update_lighting(device, read_config(device), None, None, original_effect)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    operation = parser.add_mutually_exclusive_group()
+    operation.add_argument("--list-effects", action="store_true", help="list driver effects and supported controls")
+    operation.add_argument("--read-config", action="store_true", help="query configuration and print the validated block")
+    operation.add_argument("--read-key-map", action="store_true", help="show populated matrix slots and raw key entries")
+    operation.add_argument("--read-colors", action="store_true", help="show saved RGB values by slot")
+    operation.add_argument("--set-color", nargs=2, metavar=("KEY", "RRGGBB"),
+                           help="set a slot, Esc, A or Space in custom mode 21 or storage mode 4")
+    operation.add_argument("--set-brightness", type=int, choices=range(5), metavar="0–4")
+    operation.add_argument("--set-speed", type=int, choices=range(5), metavar="0–4")
+    operation.add_argument("--set-effect", type=int, choices=EFFECT_MODES)
+    operation.add_argument("--save-profile", type=Path, metavar="FILE", help="save the active effect and levels to a new JSON file")
+    operation.add_argument("--load-profile", type=Path, metavar="FILE", help="apply a saved lighting profile")
+    operation.add_argument("--music-pulse", action="store_true", help="pulse Esc from host audio until Ctrl-C")
+    parser.add_argument("--device", type=Path, help="wired HID device path, required for writes")
+    args = parser.parse_args(argv)
+
+    if args.list_effects:
+        for effect in EFFECT_MODES:
+            controls = []
+            if effect in BRIGHTNESS_EFFECTS:
+                controls.append("brightness 0–4")
+            if effect in SPEED_EFFECTS:
+                controls.append("speed 0–4")
+            print(f"{effect:2}  {EFFECT_NAMES[effect]}  ({', '.join(controls) if controls else 'no level controls'})")
+        return 0
+
+    writes = args.music_pulse or any(value is not None for value in (
+        args.set_color, args.set_brightness, args.set_speed, args.set_effect, args.load_profile,
+    ))
+    if writes and args.device is None:
+        parser.error("writes require --device with the path of your MK75")
+    profile = parse_profile(args.load_profile, parser) if args.load_profile else None
+    slot = color = None
+    if args.set_color:
+        slot_text, color_text = args.set_color
+        try:
+            slot = KEY_SLOTS.get(slot_text.lower())
+            if slot is None:
+                slot = int(slot_text)
+            color = bytes.fromhex(color_text)
+        except ValueError:
+            parser.error("--set-color requires Esc, A, Space or a decimal slot and six RGB hex digits")
+        if not 0 <= slot < COLOR_SLOTS or len(color_text) != 6 or len(color) != 3:
+            parser.error("--set-color requires slot 0–125 and six RGB hex digits")
+
+    discovery_only = not (args.read_config or args.read_key_map or args.read_colors or writes or args.save_profile)
+    try:
+        matches = discover_devices()
+        if not discovery_only or args.device is not None or not matches:
+            node = select_device(matches, args.device)
+            matches = [(path, name) for path, name in matches if path == node]
+    except (OSError, ValueError) as error:
+        print(f"Device selection failed: {error}")
+        return 1
+    for path, name in matches:
+        print(f"{name} (258a:010c), USB interface 01")
+        print(f"Device node: {path}")
+        if not path.exists():
             print("The device node is absent in this environment.")
-        elif not os.access(node, os.R_OK | os.W_OK):
+        elif not os.access(path, os.R_OK | os.W_OK):
             print("The current user lacks read/write access.")
         else:
             print("Read/write permissions are available.")
 
-    if not matches:
-        print("No matching wired HID interface found.")
-        return 1
-    change_lighting = any(value is not None for value in (args.set_brightness, args.set_speed, args.set_effect))
-    if args.read_config or args.read_key_map or args.read_colors or args.set_color or change_lighting:
-        if (change_lighting or args.set_color) and args.device is None:
-            parser.error("writes require --device with the path of your MK75")
-        if args.device is not None:
-            matches = [node for node in matches if node == args.device]
-            if not matches:
-                parser.error("--device must match a detected wired configuration interface")
-        if len(matches) != 1:
-            print("Select one matching keyboard with --device.")
-            return 1
-        try:
-            with matches[0].open("r+b", buffering=0) as device:
-                fcntl.flock(device, fcntl.LOCK_EX)
-                if args.read_key_map:
-                    for index, entry in read_key_map(device).items():
-                        print(f"{index:3}  {entry.hex(' ')}")
-                    return 0
-                if args.read_colors:
-                    for index, rgb in enumerate(read_colors(device)):
-                        print(f"{index:3}  #{bytes(rgb).hex()}")
-                    return 0
-                if args.set_color:
-                    set_color(device, slot, tuple(color))
-                    print(f"Saved slot {slot}: #{color.hex()}")
-                    return 0
+    if discovery_only:
+        return 0
+
+    operation_name = "open"
+    try:
+        with node.open("r+b", buffering=0) as device:
+            operation_name = "lock"
+            fcntl.flock(device, fcntl.LOCK_EX)
+            if args.read_key_map:
+                operation_name = "key-map read"
+                for index, entry in read_key_map(device).items():
+                    print(f"{index:3}  {entry.hex(' ')}")
+                return 0
+            if args.read_colors:
+                operation_name = "color-table read"
+                for index, rgb in enumerate(read_colors(device)):
+                    print(f"{index:3}  #{bytes(rgb).hex()}")
+                return 0
+            if args.set_color:
+                operation_name = "color-table update"
+                set_color(device, slot, tuple(color))
+                print(f"Saved color in slot {slot}: #{color.hex()}")
+                return 0
+            if args.save_profile:
+                operation_name = "profile save"
                 config = read_config(device)
-                if change_lighting:
-                    config = update_lighting(device, config, args.set_brightness, args.set_speed, args.set_effect)
-        except (OSError, ValueError) as error:
-            print(f"Configuration operation failed: {error}")
-            return 1
-        print(f"Configuration: {config.hex(' ')}")
-        print(describe_lighting(config))
+                saved = lighting_profile(config, device)
+                with args.save_profile.open("x", encoding="utf-8") as output:
+                    json.dump(saved, output, indent=2)
+                    output.write("\n")
+                print(f"Saved lighting profile to {args.save_profile}")
+                return 0
+            operation_name = "configuration read"
+            config = read_config(device)
+            if args.music_pulse:
+                operation_name = "music audio"
+                music_pulse(device, config)
+                return 0
+            elif profile is not None:
+                operation_name = "profile load"
+                config = apply_profile(device, config, profile)
+            elif writes:
+                operation_name = "lighting update"
+                config = update_lighting(device, config, args.set_brightness, args.set_speed, args.set_effect)
+    except (OSError, ValueError) as error:
+        print(f"{node}: {operation_name} failed: {error}")
+        return 1
+    print(f"Configuration: {config.hex(' ')}")
+    print(describe_lighting(config))
     return 0
 
 

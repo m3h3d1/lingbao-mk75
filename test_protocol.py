@@ -5,44 +5,201 @@ import protocol
 
 
 class ProtocolTests(unittest.TestCase):
+    def test_config_rejects_short_reply_wrong_address_and_missing_signature(self):
+        report = bytearray(520)
+        report[:8] = b"\x06\x84" + protocol.CONFIG_HEADER
+        report[134:136] = b"\x5a\xa5"
+        with patch.object(protocol, "query_report") as query:
+            query.return_value = report, 136
+            self.assertEqual(protocol.read_config(object()), report[8:136])
+            for index, length in ((None, 135), (4, 136), (135, 136)):
+                bad = report.copy()
+                if index is not None:
+                    bad[index] ^= 1
+                query.return_value = bad, length
+                with self.assertRaises(ValueError):
+                    protocol.read_config(object())
+
+    def test_profile_exports_supported_levels_only_and_skips_identical_writes(self):
+        with patch.object(protocol.fcntl, "ioctl") as ioctl:
+            for effect in range(1, 19):
+                config = bytearray(128)
+                config[9:11] = bytes((int(effect == 18), effect))
+                offset = 0x3A + (effect - 1) * 2
+                config[offset:offset + 2] = b"\x04\x07"
+                expected = {"version": 1, "effect": effect}
+                if effect not in (4, 7):
+                    expected["brightness"] = 4
+                    if effect != 1:
+                        expected["speed"] = 0
+                profile = protocol.lighting_profile(config)
+                self.assertEqual(profile, expected)
+                result = protocol.update_lighting(
+                    object(), config, profile.get("brightness"), profile.get("speed"), effect
+                )
+                self.assertEqual(result, config)
+            ioctl.assert_not_called()
+
+    def test_rejects_invalid_profiles(self):
+        valid = {"version": 1, "effect": 2, "brightness": 0, "speed": 4}
+        for invalid in (
+            None, [], {}, {"version": 1, "effect": 1}, {"version": 1, "effect": 7, "speed": 0},
+            dict(valid, version=True), dict(valid, version=2), dict(valid, effect=21),
+            dict(valid, effect=[]), dict(valid, effect=1), dict(valid, effect=4),
+            dict(valid, brightness=False), dict(valid, speed=3.0), dict(valid, speed=-1),
+            dict(valid, brightness=5), dict(valid, extra=1),
+        ):
+            with self.subTest(profile=invalid), self.assertRaises(ValueError):
+                protocol.validate_profile(invalid)
+
+    def test_profile_rejects_unknown_mode_and_invalid_live_levels(self):
+        for index, value in ((9, 1), (10, 0), (0x56, 5), (0x57, 0x50)):
+            config = bytearray(128)
+            config[10] = 15
+            config[index] = value
+            with self.assertRaises(ValueError):
+                protocol.lighting_profile(config)
+
+    def test_profile_switch_updates_only_target_effect_in_one_write(self):
+        config = bytearray(range(128))
+        config[9:11] = b"\x00\x07"
+        config[0x5c:0x5e] = b"\x01\x4b"
+        expected = config.copy()
+        expected[9:11] = b"\x01\x12"
+        expected[0x5c:0x5e] = b"\x04\x0b"
+        with (
+            patch.object(protocol.fcntl, "ioctl") as ioctl,
+            patch.object(protocol.time, "sleep"),
+            patch.object(protocol, "read_config", return_value=expected),
+        ):
+            device = object()
+            self.assertEqual(protocol.update_lighting(device, config, 4, 0, 18), expected)
+            ioctl.assert_called_once_with(
+                device, protocol.SET_FEATURE, b"\x06\x04" + protocol.CONFIG_HEADER + expected + bytes(384)
+            )
+            self.assertEqual(config[10], 7)
+
+    def test_unverified_config_write_suggests_reading_before_retry(self):
+        config = bytearray(128)
+        config[10] = 7
+        for response in (config, OSError("disconnected")):
+            with (
+                patch.object(protocol.fcntl, "ioctl") as ioctl,
+                patch.object(protocol.time, "sleep"),
+                patch.object(protocol, "read_config", side_effect=[response]),
+                self.assertRaisesRegex(ValueError, "--read-config"),
+            ):
+                protocol.update_lighting(object(), config, None, None, 2)
+            ioctl.assert_called_once()
+
     def test_set_color_preserves_other_slots(self):
         config = bytearray(128)
         config[10] = 4
-        colors = ((7, 8, 9),) * 128
-        updated = colors[:1] + ((1, 2, 3),) + colors[2:]
+        colors = bytes([7, 8, 9]) * 128
+        updated = bytearray(colors)
+        updated[1], updated[127], updated[253] = 1, 2, 3
         with (
             patch.object(protocol, "read_config", return_value=config),
             patch.object(protocol, "read_key_map", return_value={1: b"\x00\x00\x00\x35"}),
-            patch.object(protocol, "read_colors", side_effect=(colors, updated)),
+            patch.object(protocol, "_read_color_table", side_effect=(bytearray(colors), updated)),
             patch.object(protocol.fcntl, "ioctl") as ioctl,
             patch.object(protocol.time, "sleep"),
         ):
             protocol.set_color(object(), 1, (1, 2, 3))
         report = ioctl.call_args.args[2]
-        self.assertEqual(report[:8], bytes.fromhex("06 06 00 00 01 00 80 01"))
-        self.assertEqual(report[8:392], bytes(value for channel in zip(*updated) for value in channel))
+        self.assertEqual(report[:8], bytes.fromhex("06 06 00 00 01 00 7a 01"))
+        self.assertEqual(report[8:], updated[:378] + bytes(134))
+
+    def test_custom_profile_writes_colors_before_selecting_group_zero(self):
+        config = bytearray(128)
+        config[9:12] = bytes.fromhex("00 07 20")
+        custom = config.copy()
+        custom[9:12] = bytes.fromhex("01 15 20")
+        original = bytearray(378) + b"abcdef"
+        expected = original.copy()
+        expected[35] = expected[126] = expected[261] = 96
+        profile = {"version": 1, "effect": 21, "colors": {"0": "006000", "9": "000060", "35": "600000"}}
+        with (
+            patch.object(protocol, "read_key_map", return_value={0: b"", 9: b"", 35: b""}),
+            patch.object(protocol, "_read_color_table", side_effect=[original, expected, expected, expected]),
+            patch.object(protocol, "read_config", return_value=custom),
+            patch.object(protocol.fcntl, "ioctl") as ioctl,
+            patch.object(protocol.time, "sleep"),
+        ):
+            device = object()
+            self.assertEqual(protocol.apply_profile(device, config, profile), custom)
+            self.assertEqual(protocol.lighting_profile(custom, device), profile)
+            self.assertEqual(protocol.apply_profile(device, custom, profile), custom)
+        self.assertEqual([call.args[2] for call in ioctl.call_args_list], [
+            bytes.fromhex("06 06 00 00 01 00 7a 01") + expected[:378] + bytes(134),
+            bytes.fromhex("06 04 00 00 01 00 80 00") + custom + bytes(384),
+        ])
+
+    def test_custom_profile_rejects_invalid_slots_colors_and_group_before_writing(self):
+        config = bytearray(128)
+        config[9:12] = bytes.fromhex("00 07 20")
+        with (
+            patch.object(protocol, "read_key_map", return_value={0: b"key"}),
+            patch.object(protocol.fcntl, "ioctl") as ioctl,
+        ):
+            for colors in ({}, [], {"0": "fake"}, {"126": "000000"}, {"01": "000000"}, {"1": "000000"}):
+                with self.subTest(colors=colors), self.assertRaises(ValueError):
+                    protocol.apply_profile(object(), config, {"version": 1, "effect": 21, "colors": colors})
+            config[11] = 0x21
+            with self.assertRaises(ValueError):
+                protocol.update_lighting(object(), config, None, None, 21)
+            ioctl.assert_not_called()
+
+    def test_failed_custom_profile_attempts_restoration_and_reports_failure(self):
+        config = bytearray(128)
+        config[9:12] = bytes.fromhex("00 07 20")
+        profile = {"version": 1, "effect": 21, "colors": {"0": "006000"}}
+        for restore_error in (None, OSError("disconnected")):
+            with (
+                patch.object(protocol, "read_key_map", return_value={0: b"key"}),
+                patch.object(protocol, "_read_color_table", return_value=bytearray(384)),
+                patch.object(protocol, "_write_colors", side_effect=[None, restore_error]) as write,
+                patch.object(protocol, "_write_config", side_effect=ValueError("write failed")),
+                patch.object(protocol, "read_config", return_value=config),
+                self.assertRaisesRegex(ValueError, "Restoration failed" if restore_error else "^write failed$"),
+            ):
+                protocol.apply_profile(object(), config, profile)
+            self.assertEqual(write.call_args.args[1], bytes(384))
 
     def test_set_color_skips_write_when_color_is_unchanged(self):
         config = bytearray(128)
         config[10] = 4
-        colors = ((1, 2, 3),) * 128
+        colors = bytes([1] * 126 + [2] * 126 + [3] * 126 + [0] * 6)
         with (
             patch.object(protocol, "read_config", return_value=config),
             patch.object(protocol, "read_key_map", return_value={0: b"key"}),
-            patch.object(protocol, "read_colors", return_value=colors),
+            patch.object(protocol, "_read_color_table", return_value=colors),
             patch.object(protocol.fcntl, "ioctl") as ioctl,
         ):
             protocol.set_color(object(), 0, (1, 2, 3))
         ioctl.assert_not_called()
 
-    def test_set_color_rejects_mismatched_readback(self):
+    def test_set_color_requires_supported_mode_and_populated_slot(self):
         config = bytearray(128)
-        config[10] = 4
-        colors = ((7, 8, 9),) * 128
         with (
             patch.object(protocol, "read_config", return_value=config),
             patch.object(protocol, "read_key_map", return_value={0: b"key"}),
-            patch.object(protocol, "read_colors", side_effect=(colors, colors)),
+            patch.object(protocol.fcntl, "ioctl") as ioctl,
+        ):
+            for mode, slot in (("00 07 20", 0), ("01 15 21", 0), ("01 15 20", 1), ("00 04 20", 126)):
+                config[9:12] = bytes.fromhex(mode)
+                with self.subTest(mode=mode, slot=slot), self.assertRaises(ValueError):
+                    protocol.set_color(object(), slot, (1, 2, 3))
+            ioctl.assert_not_called()
+
+    def test_set_color_rejects_mismatched_readback(self):
+        config = bytearray(128)
+        config[10] = 4
+        colors = bytes([7, 8, 9]) * 128
+        with (
+            patch.object(protocol, "read_config", return_value=config),
+            patch.object(protocol, "read_key_map", return_value={0: b"key"}),
+            patch.object(protocol, "_read_color_table", side_effect=(bytearray(colors), colors)),
             patch.object(protocol.fcntl, "ioctl"),
             patch.object(protocol.time, "sleep"),
             self.assertRaisesRegex(ValueError, "readback differs"),
@@ -52,10 +209,10 @@ class ProtocolTests(unittest.TestCase):
     def test_color_table_decodes_channels_and_rejects_short_reply(self):
         report = bytearray(520)
         report[:8] = bytes.fromhex("06 86 00 00 01 00 80 01")
-        report[8], report[136], report[264] = 1, 2, 3
+        report[8], report[134], report[260] = 1, 2, 3
         with patch.object(protocol, "query_report", return_value=(report, 392)) as query:
             colors = protocol.read_colors(object())
-            self.assertEqual(len(colors), 128)
+            self.assertEqual(len(colors), 126)
             self.assertEqual(colors[0], (1, 2, 3))
             query.return_value = report, 391
             with self.assertRaises(ValueError):

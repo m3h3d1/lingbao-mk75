@@ -4,43 +4,83 @@ Configure the wired MK75 over USB using Python 3 and the Linux HID device. The u
 
 ## Usage
 
-Run from this repository:
+Connect the MK75 by USB in wired mode. From this repository, list the Windows driver names offline, then find USB interface 01 and check access.
 
 ```sh
+python3 probe.py --list-effects
 python3 probe.py
-python3 probe.py --read-config
-python3 probe.py --read-key-map
-python3 probe.py --read-colors
 ```
 
-For writes, use the exact device path printed by the probe. Several keyboards share USB ID `258a:010c`, so confirm the selected device is your MK75. The path can change after reconnecting.
+Several keyboards share USB ID `258a:010c`. Confirm which path appears when you plug in the MK75. Run discovery again after reconnecting. Bluetooth and possible receiver matches are informational only.
+
+Use your current path below. All writes and any read with multiple candidates need an explicit path. If access is denied, grant your account temporary access to that node with `sudo setfacl -m "u:$USER:rw" "$device"` after setting `device`. Recheck access after reconnecting.
 
 ```sh
-python3 probe.py --device /dev/hidraw2 --set-effect 15
-python3 probe.py --device /dev/hidraw2 --set-brightness 3
-python3 probe.py --device /dev/hidraw2 --set-speed 2
+device=/dev/hidraw2
+python3 probe.py --device "$device" --read-config
+python3 probe.py --device "$device" --read-key-map
+python3 probe.py --device "$device" --read-colors
+```
+
+The following commands change stored settings. To take a backup first, see [Profiles](#profiles-and-a-reversible-usb-check).
+
+```sh
+python3 probe.py --device "$device" --set-effect 15
+python3 probe.py --device "$device" --set-brightness 3
+python3 probe.py --device "$device" --set-speed 2
 ```
 
 | Control | Effects verified by USB readback |
 | --- | --- |
-| Selecting an effect | 1–18 |
+| Selecting an effect | 1–18, 21 |
 | Brightness, levels 0–4 | 1–3, 5–6, 8–18 |
 | Speed, levels 0–4 | 2–3, 5–6, 8–18 |
 
-The command environment must expose the device node, and your account needs read/write access. Writes keep one locked device handle through configuration readback.
+These controls passed settings readback. Visible effects can differ from driver labels. Each operation locks the device through verification. If a write cannot be verified, read the current state before retrying.
 
-To edit a saved RGB color, select Self-define (effect 4), then use a populated slot from `--read-key-map`:
+## Profiles and a reversible USB check
+
+Save the active effect and its supported levels to a new file. For example, effect 15 could produce `{"version":1,"effect":15,"brightness":3,"speed":2}`. Effect 1 omits speed. Effects 4 and 7 omit both levels. Only a custom mode 21 profile includes saved colors, as a map from populated slot numbers to six-digit RGB values. Loading it requires the same keyboard matrix. Existing backup files are never overwritten. A profile does not save the levels of other effects.
+
+With the device selected above, change only the effect, then restore it. If effect 7 is already active, use 15 for the temporary change. Check that both configuration lines match. Stop if the backup fails.
 
 ```sh
-python3 probe.py --device /dev/hidraw2 --set-effect 4
-python3 probe.py --device /dev/hidraw2 --set-color 0 004000
+python3 probe.py --device "$device" --read-config
+python3 probe.py --device "$device" --save-profile original.json &&
+  python3 probe.py --device "$device" --set-effect 7 &&
+  python3 probe.py --device "$device" --load-profile original.json
+python3 probe.py --device "$device" --read-config
 ```
 
-The utility verifies the entire saved color table after writing. On the tested MK75, slot 0 read back as green while Esc continued showing the same effect as the other keys. Visible per-key color control still needs verification.
+## Per-key lighting
+
+Select custom mode 21 to display the saved palette. Save a backup in this mode before editing colors. Use `Esc`, `A`, or `Space` (case-insensitive), or a populated numeric slot from `--read-key-map`. A color of `000000` turns that key off.
+
+```sh
+python3 probe.py --device "$device" --set-effect 21
+python3 probe.py --device "$device" --save-profile colors.json
+python3 probe.py --device "$device" --set-color Esc 006000
+python3 probe.py --device "$device" --set-color A 000060
+python3 probe.py --device "$device" --set-color 35 600000
+```
+
+The tested keyboard showed green Esc (0), blue A (9), and red Space (35). Other colors stay unchanged. Restore the palette with `python3 probe.py --device "$device" --load-profile colors.json`, then reselect the original effect. Persistence across reconnect is untested.
+
+The Windows label Self-define (4) also allows saving colors, but it did not display individual colors in testing. Older versions decoded green and blue at incorrect offsets. Read the current colors again before editing.
+
+## Host audio lighting
+
+Run a red pulse on Esc using Linux audio capture. The `parec` command from PulseAudio is required. Press Ctrl+C to stop. The command turns the pulse off and restores the effect that was active when it started.
+
+```sh
+python3 probe.py --device "$device" --music-pulse
+```
+
+This mode uses live audio peak level. It has been tested with a generated tone. The other nine music submodes are not implemented.
 
 ## Project files
 
 - [probe.py](probe.py) provides device discovery and the command line.
 - [protocol.py](protocol.py) handles wired HID reports and lighting settings.
 - [PROTOCOL.md](PROTOCOL.md) records the Windows build analysis and hardware evidence.
-- [PLAN.md](PLAN.md) tracks remaining work, including custom lighting and visual checks.
+- [PLAN.md](PLAN.md) tracks remaining work, including side lighting, music effects, and remaining visual checks.

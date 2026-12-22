@@ -1,0 +1,225 @@
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import probe
+
+
+class ProbeTests(unittest.TestCase):
+    def test_effect_catalog_has_driver_names_and_controls(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), patch.object(probe, "discover_devices") as discover:
+            self.assertEqual(probe.main(["--list-effects"]), 0)
+        discover.assert_not_called()
+        rows = output.getvalue().splitlines()
+        self.assertEqual(len(rows), 19)
+        self.assertIn("21  Custom colors", rows[-1])
+        self.assertIn(" 4  Self-define  (no level controls)", rows[3])
+        self.assertIn(" 7  OFF  (no level controls)", rows[6])
+        self.assertIn(" 1  Fixed_on  (brightness 0–4)", rows[0])
+        self.assertIn(" 6  Sine_wave", rows[5])
+        self.assertIn("13  Reaction", rows[12])
+        self.assertIn("Unlabeled (tc_kb_led28)", rows[14])
+
+    def test_operations_are_mutually_exclusive(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            probe.main(["--list-effects", "--read-config"])
+        self.assertEqual(raised.exception.code, 2)
+
+    def test_selection_rejects_no_multiple_and_stale_devices(self):
+        a, b = Path("/dev/hidraw1"), Path("/dev/hidraw2")
+        with self.assertRaisesRegex(ValueError, "No matching"):
+            probe.select_device([], None)
+        with self.assertRaisesRegex(ValueError, "Multiple matching"):
+            probe.select_device([(a, "one"), (b, "two")], None)
+        with self.assertRaisesRegex(ValueError, "rerun discovery"):
+            probe.select_device([(a, "one")], b)
+        self.assertEqual(probe.select_device([(a, "one"), (b, "two")], b), b)
+
+    def test_discovery_excludes_wireless_and_other_usb_interfaces(self):
+        with tempfile.TemporaryDirectory() as directory:
+            entries = []
+            for index, hid_id in enumerate([
+                "0003:0000258A:0000010C", "0003:0000258A:0000010C",
+                "0005:00003554:0000FA07", "0003:00003554:0000FA09",
+            ]):
+                entry = Path(directory) / f"hidraw{index}"
+                (entry / "device").mkdir(parents=True)
+                (entry / "device" / "uevent").write_text(f"HID_ID={hid_id}\nHID_NAME=Keyboard\n")
+                (entry / "bInterfaceNumber").write_text("00" if index == 0 else "01")
+                entries.append(entry)
+            with patch.object(Path, "glob", return_value=entries), contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(probe.discover_devices(), [(Path("/dev/hidraw1"), "Keyboard")])
+            self.assertIn("Bluetooth", output.getvalue())
+            self.assertIn("receiver", output.getvalue())
+
+    def test_stale_device_fails_even_for_discovery(self):
+        with (
+            patch.object(probe, "discover_devices", return_value=[(Path("/dev/hidraw2"), "MK75")]),
+            patch.object(Path, "open") as opened,
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(probe.main(["--device", "/dev/hidraw1"]), 1)
+        opened.assert_not_called()
+        self.assertIn("rerun discovery", output.getvalue())
+
+    def test_explicit_write_requirement_precedes_discovery(self):
+        with patch.object(probe, "discover_devices") as discover:
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+                probe.main(["--set-effect", "2"])
+        self.assertEqual(raised.exception.code, 2)
+        discover.assert_not_called()
+
+    def test_color_names_and_slots(self):
+        node = Path("/dev/hidraw1")
+        with (
+            patch.object(probe, "discover_devices", return_value=[(node, "MK75")]) as discover,
+            patch.object(Path, "open"),
+            patch.object(probe.fcntl, "flock"),
+            patch.object(probe, "set_color") as save,
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            args = ["--device", str(node), "--set-color"]
+            for key in ("Enter", "126", "-1", "Tab"):
+                with self.assertRaises(SystemExit):
+                    probe.main(args + [key, "006000"])
+            discover.assert_not_called()
+            for key, slot in (("eSc", 0), ("A", 9), ("space", 35), ("35", 35)):
+                self.assertEqual(probe.main(args + [key, "006000"]), 0)
+                self.assertEqual(save.call_args.args[1:], (slot, (0, 96, 0)))
+
+    def test_music_pulse_streams_frames_and_restores_effect(self):
+        class Stream:
+            def __init__(self):
+                self.calls = 0
+            def read(self, _size):
+                self.calls += 1
+                if self.calls == 1:
+                    return b"\x00\x40" * 320
+                raise KeyboardInterrupt
+        class Process:
+            def __init__(self, *_args, **_kwargs):
+                self.stdout = Stream()
+            def terminate(self): pass
+            def wait(self): return 0
+        config = bytearray(128)
+        config[10] = 13
+        quiet = config.copy()
+        quiet[10] = 7
+        with (
+            patch.object(probe.subprocess, "Popen", Process),
+            patch.object(probe, "update_lighting") as update,
+            patch.object(probe, "read_config", return_value=quiet),
+            patch.object(probe.fcntl, "ioctl") as ioctl,
+        ):
+            device = object()
+            probe.music_pulse(device, config)
+        self.assertEqual(update.call_args_list[0].args, (device, config, None, None, 7))
+        self.assertEqual(update.call_args_list[1].args, (device, quiet, None, None, 13))
+        reports = [call.args[2] for call in ioctl.call_args_list]
+        self.assertEqual([report[:8] for report in reports], [
+            bytes.fromhex("06 08 00 00 01 00 05 00"),
+            bytes.fromhex("06 08 00 00 01 00 05 00"),
+        ])
+        self.assertEqual(reports[-1][8:13], bytes.fromhex("00 00 00 01 00"))
+
+    def test_invalid_profile_is_rejected_before_device_discovery(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "bad.json"
+            with patch.object(probe, "discover_devices") as discover:
+                for raw in ('{', '{"version":true,"effect":7}', '{"version":1,"effect":4,"effect":7}'):
+                    path.write_text(raw)
+                    with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+                        probe.main(["--device", "/dev/hidraw1", "--load-profile", str(path)])
+                    self.assertEqual(raised.exception.code, 2)
+            discover.assert_not_called()
+
+    def test_save_and_load_profile_preserve_existing_file(self):
+        config = bytearray(128)
+        config[10] = 15
+        config[86:88] = b"\x02\x47"
+        with tempfile.TemporaryDirectory() as directory:
+            node = Path(directory) / "hidraw1"
+            node.touch()
+            path = Path(directory) / "profile.json"
+            with (
+                patch.object(probe, "discover_devices", return_value=[(node, "MK75")]),
+                patch.object(probe, "read_config", return_value=config),
+                patch.object(probe, "apply_profile", return_value=config) as update,
+                contextlib.redirect_stdout(io.StringIO()) as output,
+            ):
+                self.assertEqual(probe.main(["--save-profile", str(path)]), 0)
+                saved = path.read_text()
+                self.assertEqual(json.loads(saved), {"version": 1, "effect": 15, "brightness": 2, "speed": 4})
+                config[10] = 7
+                self.assertEqual(probe.main(["--save-profile", str(path)]), 1)
+                self.assertIn("File exists", output.getvalue())
+                self.assertEqual(path.read_text(), saved)
+                self.assertEqual(probe.main(["--device", str(node), "--load-profile", str(path)]), 0)
+                update.assert_called_once()
+                self.assertEqual(update.call_args.args[1:], (config, json.loads(saved)))
+
+    def test_lock_is_acquired_before_hid_read(self):
+        node = Path("/dev/hidraw1")
+        events = []
+        with (
+            patch.object(probe, "discover_devices", return_value=[(node, "MK75")]),
+            patch.object(Path, "open"),
+            patch.object(probe.fcntl, "flock", side_effect=lambda *_: events.append("lock")),
+            patch.object(probe, "read_config", side_effect=lambda _: events.append("hid") or bytes(128)),
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            self.assertEqual(probe.main(["--device", str(node), "--read-config"]), 0)
+        self.assertEqual(events, ["lock", "hid"])
+
+    def test_lock_failure_prevents_hid_requests(self):
+        node = Path("/dev/hidraw1")
+        with (
+            patch.object(probe, "discover_devices", return_value=[(node, "MK75")]),
+            patch.object(Path, "open"),
+            patch.object(probe.fcntl, "flock", side_effect=OSError("disconnected")),
+            patch.object(probe, "read_config") as read,
+            contextlib.redirect_stdout(io.StringIO()) as output,
+        ):
+            self.assertEqual(probe.main(["--read-config"]), 1)
+        read.assert_not_called()
+        self.assertIn(f"{node}: lock failed", output.getvalue())
+
+    def test_denied_open_reports_path_and_operation_without_hid(self):
+        node = Path("/dev/hidraw1")
+        output = io.StringIO()
+        with (
+            patch.object(probe, "discover_devices", return_value=[(node, "MK75")]),
+            patch.object(Path, "open", side_effect=PermissionError("denied")),
+            patch.object(probe, "read_config") as read,
+            contextlib.redirect_stdout(output),
+        ):
+            self.assertEqual(probe.main(["--device", str(node), "--read-config"]), 1)
+        self.assertIn(f"{node}: open failed", output.getvalue())
+        read.assert_not_called()
+
+    def test_disconnect_during_readback_reports_unverified_write(self):
+        node = Path("/dev/hidraw1")
+        output = io.StringIO()
+        config = bytearray(128)
+        config[10] = 15
+        with (
+            patch.object(probe, "discover_devices", return_value=[(node, "MK75")]),
+            patch.object(Path, "open"),
+            patch.object(probe.fcntl, "flock"),
+            patch.object(probe, "read_config", return_value=config),
+            patch.object(probe, "update_lighting", side_effect=ValueError("Could not verify update. Run --read-config before retrying.")) as update,
+            contextlib.redirect_stdout(output),
+        ):
+            self.assertEqual(probe.main(["--device", str(node), "--set-effect", "2"]), 1)
+        update.assert_called_once()
+        self.assertIn("Run --read-config before retrying", output.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()
