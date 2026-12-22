@@ -49,7 +49,7 @@ python3 probe.py --device "$device" --set-brightness 3
 python3 probe.py --device "$device" --set-speed 2
 ```
 
-Only these four work without the cable. Bluetooth can take several seconds because replies often get lost. If there is no reply, press a key on the keyboard to wake it and retry. Custom colors (effect 21) cannot be selected through the receiver.
+These and the [side light](#side-lights) commands are all that work without the cable. Bluetooth can take several seconds because replies often get lost. If there is no reply, press a key on the keyboard to wake it and retry. Custom colors (effect 21) cannot be selected through the receiver.
 
 ## Side lights
 

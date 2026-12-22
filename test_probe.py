@@ -208,10 +208,12 @@ class ProbeTests(unittest.TestCase):
                 contextlib.redirect_stdout(io.StringIO()) as output,
             ):
                 self.assertEqual(probe.main(["--device", str(node), "--set-side-color", "blue"]), 0)
-            self.assertEqual(update.call_args.kwargs, {"mode": None, "color": 2, "brightness": None, "speed": None})
+            self.assertEqual(
+                update.call_args.kwargs, {"mode": None, "color": 2, "brightness": None, "speed": None, "write": None}
+            )
             self.assertIn("Side lights:", output.getvalue())
 
-    def test_wireless_allows_main_lighting_only(self):
+    def test_wireless_allows_main_and_side_lighting_only(self):
         for name in probe.WIRELESS_NAMES:
             with self.subTest(name), tempfile.TemporaryDirectory() as directory:
                 node = Path(directory) / "hidraw1"
@@ -228,6 +230,14 @@ class ProbeTests(unittest.TestCase):
                     update.assert_not_called()
                     self.assertEqual(probe.main(["--device", str(node), "--set-brightness", "3"]), 0)
                 self.assertEqual(update.call_args.args[1:], (config, 3, None, None, probe.wireless.write_config))
+                with (
+                    patch.object(probe, "discover_devices", return_value=[(node, name)]),
+                    patch.object(probe.wireless, "read_config", return_value=config),
+                    patch.object(probe, "update_side_light", return_value=config) as side,
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    self.assertEqual(probe.main(["--device", str(node), "--set-side-mode", "3"]), 0)
+                self.assertIs(side.call_args.kwargs["write"], probe.wireless.write_config)
                 if name == probe.RECEIVER_NAME:
                     with (
                         patch.object(probe, "discover_devices", return_value=[(node, name)]),

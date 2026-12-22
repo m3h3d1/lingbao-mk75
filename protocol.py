@@ -214,7 +214,7 @@ def _side_values_known(config):
     return all(config[offset] <= highest for offset, highest in SIDE_FIELDS.values())
 
 
-def update_side_light(device, config, mode=None, color=None, brightness=None, speed=None):
+def update_side_light(device, config, mode=None, color=None, brightness=None, speed=None, write=None):
     if not _side_values_known(config):
         raise ValueError("Side-light settings have unexpected values")
     updated = bytearray(config)
@@ -229,7 +229,7 @@ def update_side_light(device, config, mode=None, color=None, brightness=None, sp
         updated[offset] = value
     if updated == config:
         return config
-    return _write_config(device, updated)
+    return (write or _write_config)(device, updated)
 
 
 def describe_side_light(config):

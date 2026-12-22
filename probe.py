@@ -267,10 +267,10 @@ def main(argv=None):
 
     receiver = (node, RECEIVER_NAME) in matches
     cableless = receiver or (node, BLUETOOTH_NAME) in matches
-    if cableless and not (args.read_config or any(
+    if cableless and not (args.read_config or side_write or any(
         value is not None for value in (args.set_effect, args.set_brightness, args.set_speed)
     )):
-        print("Without the cable only --read-config, --set-effect, --set-brightness and --set-speed work. "
+        print("Without the cable only --read-config, main effect, brightness, speed and side lights work. "
               "Connect the USB cable for this.")
         return 1
     if receiver and args.set_effect == CUSTOM_EFFECT:
@@ -321,7 +321,7 @@ def main(argv=None):
                 config = apply_profile(device, config, profile)
             elif side_write:
                 operation_name = "side-light update"
-                config = update_side_light(device, config, **side)
+                config = update_side_light(device, config, **side, write=wireless.write_config if cableless else None)
             elif writes:
                 operation_name = "lighting update"
                 config = update_lighting(
