@@ -1,6 +1,6 @@
 # LINGBAO MK75 Linux compatibility plan
 
-The wired Python utility switches between effects 1–18. Brightness and speed writes passed readback for the effects listed below. A controlled USB reconnect confirmed brightness persistence. Writes require an explicit device path and hold one locked handle through readback. See the [project log](README.md) for build details and observations.
+The wired Python utility switches between effects 1–18. Brightness and speed writes passed readback for the effects listed below. A controlled USB reconnect confirmed brightness persistence. Writes require an explicit device path and hold one locked handle through readback. See the [protocol notes](PROTOCOL.md) for build details and observations.
 
 ## Remaining wired lighting work
 
