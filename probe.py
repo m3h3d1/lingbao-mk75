@@ -16,7 +16,7 @@ from pathlib import Path
 import wireless
 from music import MODES, NAMES, RATE, TICK, frame
 from protocol import (
-    BRIGHTNESS_EFFECTS, COLOR_SLOTS, CUSTOM_EFFECT, EFFECT_COLORS, EFFECT_MODES, SIDE_COLORS, SIDE_MODES,
+    BRIGHTNESS_EFFECTS, COLOR_SLOTS, EFFECT_COLORS, EFFECT_MODES, SIDE_COLORS, SIDE_MODES,
     SLEEP_SECONDS, SPEED_EFFECTS, apply_profile, backup, describe_device, describe_lighting, describe_side_light,
     lighting_profile, read_battery, read_colors, read_config, read_key_map, remap_key, restore_backup, set_color, update_device,
     update_lighting, update_side_light, validate_backup, validate_profile,
@@ -311,16 +311,12 @@ def main(argv=None):
     if discovery_only:
         return 0
 
-    receiver = (node, RECEIVER_NAME) in matches
-    cableless = receiver or (node, BLUETOOTH_NAME) in matches
+    cableless = any((node, name) in matches for name in WIRELESS_NAMES)
     if cableless and not (args.read_config or side_write or device_write or effect_color is not None or any(
         value is not None for value in (args.set_effect, args.set_brightness, args.set_speed)
     )):
         print("Without the cable only --read-config, main lighting, side lights, sleep and debounce work. "
               "Connect the USB cable for this.")
-        return 1
-    if receiver and args.set_effect == CUSTOM_EFFECT:
-        print("Custom colors cannot be selected through the receiver. Connect the USB cable for this.")
         return 1
 
     operation_name = "open"

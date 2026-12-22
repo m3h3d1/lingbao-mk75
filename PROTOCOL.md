@@ -163,7 +163,11 @@ The default sleep choices are built at `0x4119f0`: 30, 60, 90, 120, 180, 240, 30
 
 ### Battery
 
-Feature report `06 87 02 00 01 00 02 00` returns two bytes: percent, then state (`01` on battery, `10` charging, `11` fully charged). The MK75 answered `64 11` over the cable. Other projects list `0x4a` as the wireless request, with the same two bytes; this and states other than `11` are not confirmed here.
+Feature report `06 87 02 00 01 00 02 00` returns two bytes: percent, then state (`01` on battery, `10` charging, `11` fully charged). The MK75 answered `64 11` over the cable and `64 01` through the receiver, where the request is `0x4a`. State `10` and Bluetooth are not confirmed here.
+
+### Key colors through the receiver
+
+Request `0x42` returns the 378 color bytes (126 red, 126 green, 126 blue) in 27 pieces, and `0x02` writes them in the same form. One key was changed, read back and restored; each write took 0.7 seconds. Effect 21 was selected by changing only bytes 9 and 10 of the block read through the receiver, then restored. Never send a block read over the cable: [keylux](https://github.com/SibteProf/keylux/blob/main/docs/PROTOCOL.md) reports a keyboard that stopped typing and needed new firmware.
 
 ### Music mode code
 

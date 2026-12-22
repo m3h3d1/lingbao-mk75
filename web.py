@@ -114,6 +114,9 @@ class Keyboard:
         if link == "cable":
             table = read_colors(device)
             colors = {str(slot): bytes(table[slot]).hex() for slot in KEY_SLOTS.values()}
+        elif link == "receiver":
+            table = wireless.read_colors(device)
+            colors = {str(slot): table[slot::COLOR_SLOTS].hex() for slot in KEY_SLOTS.values()}
         self.last = {
             "link": link,
             "battery": self.battery,
@@ -152,8 +155,6 @@ class Keyboard:
         only(data, "effect", "brightness", "speed", "color")
 
         def action(device, link, config, write):
-            if link == "receiver" and data.get("effect") == CUSTOM_EFFECT:
-                raise ValueError("Connect the cable to use key colors")
             return update_lighting(
                 device, config, data.get("brightness"), data.get("speed"), data.get("effect"), write, data.get("color")
             )
@@ -169,8 +170,16 @@ class Keyboard:
             raise ValueError("Expected colors by key slot")
 
         def action(device, link, config, write):
-            if link != "cable":
-                raise ValueError("Connect the cable to change key colors")
+            if link == "bluetooth":
+                raise ValueError("Connect the cable or the 2.4 GHz receiver to change key colors")
+            if link == "receiver":
+                table = bytearray(wireless.read_colors(device))
+                for slot, color in painted.items():
+                    if not isinstance(color, str) or not re.fullmatch(r"[0-9a-fA-F]{6}", color):
+                        raise ValueError("Expected six-digit colors")
+                    table[int(slot)::COLOR_SLOTS] = bytes.fromhex(color)
+                wireless.write_colors(device, bytes(table))
+                return update_lighting(device, config, None, None, CUSTOM_EFFECT, write)
             table = read_colors(device)
             colors = {str(slot): bytes(table[slot]).hex() for slot in read_key_map(device) if slot < COLOR_SLOTS}
             if painted.keys() - colors.keys():

@@ -53,6 +53,8 @@ class FakeKeyboard(web.Keyboard):
         return (
             patch.object(web, "discover_devices", side_effect=AssertionError("real keyboard")),
             patch.object(web, "read_battery", return_value={"level": 80, "status": "charging"}),
+            patch.object(web.wireless, "read_colors", lambda _device: bytes(self.table[:378])),
+            patch.object(web.wireless, "write_colors", self.write_colors),
             patch.object(web.wireless, "read_battery", side_effect=ValueError("No battery reply")),
             patch.object(web, "read_config", read), patch.object(web.wireless, "read_config", read),
             patch.object(web, "read_colors", colors), patch.object(web, "read_key_map", return_value=key_map),
@@ -146,15 +148,28 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.keyboard.writes, ["colors", "settings"])
 
     def test_wireless_limits(self):
-        self.start("receiver")
+        self.start("bluetooth")
         self.assertIsNone(self.request("/api/state")[1]["colors"])
         self.assertEqual(self.request("/api/lighting", {"brightness": 1})[1]["brightness"], 1)
         self.assertEqual(self.keyboard.writes, ["settings"])
-        for path, data in (("lighting", {"effect": 21}), ("colors", {"colors": {"0": "ffffff"}}), ("music", {"mode": 1})):
+        for path, data in (("colors", {"colors": {"0": "ffffff"}}), ("music", {"mode": 1})):
             status, reply = self.request(f"/api/{path}", data)
             self.assertEqual(status, 400)
             self.assertIn("cable", reply["error"])
         self.assertEqual(self.keyboard.writes, ["settings"])
+
+    def test_receiver_paints_only_the_chosen_keys(self):
+        self.start("receiver")
+        self.keyboard.table[9] = 7
+        stored = bytes(self.keyboard.table[:378])
+        for bad in ("12345", "gggggg", 5):
+            self.assertEqual(self.request("/api/colors", {"colors": {"0": bad}})[0], 400)
+        self.assertEqual(self.keyboard.writes, [])
+        state = self.request("/api/colors", {"colors": {"0": "123456"}})[1]
+        self.assertEqual((state["effect"], state["colors"]["0"], state["colors"]["9"]), (21, "123456", "070000"))
+        self.assertEqual(self.keyboard.writes, ["colors", "settings"])
+        self.assertEqual(sum(a != b for a, b in zip(stored, self.keyboard.table)), 3)
+        self.assertEqual(self.request("/api/music", {"mode": 1})[0], 400)
 
     def test_music_stops_before_another_change(self):
         self.start()

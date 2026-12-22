@@ -9,7 +9,6 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 | Feature | What it does | What is known |
 | --- | --- | --- |
 | Any RGB color for effects | Goes beyond the 7 fixed colors | Separate 512-byte table: read `0x8a`, write `0x0a`. One report says reading it right after a settings write turns the lights off [1] |
-| Key colors over the receiver | Sets key colors without the cable | Listed as working on the F75 [2][3] |
 | Music over wireless | Runs music modes without the cable | Works on the F75 at lower frame rates, with simpler effects over Bluetooth [4] |
 | Win key lock, knob mode | Small device settings | Listed for the F75 [2]. Not checked on the MK75 |
 

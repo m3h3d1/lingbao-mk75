@@ -260,13 +260,6 @@ class ProbeTests(unittest.TestCase):
                 ):
                     self.assertEqual(probe.main(["--device", str(node), "--set-side-mode", "3"]), 0)
                 self.assertIs(side.call_args.kwargs["write"], probe.wireless.write_config)
-                if name == probe.RECEIVER_NAME:
-                    with (
-                        patch.object(probe, "discover_devices", return_value=[(node, name)]),
-                        contextlib.redirect_stdout(io.StringIO()) as output,
-                    ):
-                        self.assertEqual(probe.main(["--device", str(node), "--set-effect", "21"]), 1)
-                    self.assertIn("through the receiver", output.getvalue())
 
     def test_color_sleep_and_debounce_reach_the_right_update(self):
         with tempfile.TemporaryDirectory() as directory:

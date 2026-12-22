@@ -174,7 +174,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; m
   </div>
 
   <div data-panel="keys">
-    <section class="needs-cable">
+    <section class="can-paint">
       <h2>Paint the keys</h2>
       <p class="hint">Pick a color, then click or drag over the keyboard above.</p>
       <div class="row"><label for="brush">Color</label><div class="swatches" id="brushes"><input id="brush" type="color" value="#00c8ff"></div></div>
@@ -185,7 +185,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; m
         <span class="hint" id="unsaved"></span>
       </div>
     </section>
-    <section class="cable-note"><p class="hint">Connect the cable to change key colors.</p></section>
+    <section class="paint-note"><p class="hint">Connect the cable or the 2.4 GHz receiver to change key colors.</p></section>
   </div>
 
   <div data-panel="music">
@@ -537,6 +537,8 @@ function draw() {
   const cable = !state || state.link === "cable";
   all(".needs-cable").forEach((item) => { item.hidden = !cable; });
   all(".cable-note").forEach((item) => { item.hidden = cable; });
+  $(".can-paint").hidden = state?.link === "bluetooth";
+  $(".paint-note").hidden = state?.link !== "bluetooth";
   const painting = canPaint();
   $("#board").classList.toggle("paint", painting);
   for (const key of keys) {
@@ -554,7 +556,6 @@ function draw() {
   if (busy) return;
 
   press("#effects", state.effect);
-  $('#effects [data-value="21"]').hidden = state.link === "receiver";
   for (const name of ["brightness", "speed", "color"]) $(`[data-for=${name}]`).hidden = !effect[name];
   $("#fixed").hidden = !!effect.brightness;
   slider("#brightness", state.brightness);
@@ -581,7 +582,7 @@ function draw() {
 
 /* Painting and key presses */
 let painting = false, focusKey = null;
-const canPaint = () => tab === "keys" && state?.link === "cable";
+const canPaint = () => tab === "keys" && !!state?.colors;
 const hit = (key) => { if (key) presses.push({key, at: performance.now()}); };
 function paint(key) {
   const color = $("#brush").value.slice(1);

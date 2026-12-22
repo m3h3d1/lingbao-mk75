@@ -60,7 +60,7 @@ This opens `http://127.0.0.1:8075` with effects, side lights, key colors and mus
 
 The keyboard picture imitates the current effect. In a music mode it shows the lights actually being sent, and before you start one it plays a test sound through the same code.
 
-Key colors and music need the cable. With several connections plugged in, add `--device /dev/hidrawN`. Remapping, sleep, debounce, profiles and backups are only on the command line.
+Key colors work over the cable and the 2.4 GHz receiver, but not Bluetooth. Music needs the cable. With several connections plugged in, add `--device /dev/hidrawN`. Remapping, sleep, debounce, profiles and backups are only on the command line.
 
 ## Without the cable
 
@@ -73,7 +73,7 @@ python3 probe.py --set-brightness 3
 python3 probe.py --set-speed 2
 ```
 
-These, `--set-effect-color`, the [side light](#side-lights) commands and [sleep and debounce](#sleep-and-debounce) are all that work without the cable. Effect color, sleep and debounce have only been tested over the cable. Bluetooth can take several seconds because replies often get lost. If there is no reply, press a key on the keyboard to wake it and retry. Custom colors (effect 21) cannot be selected through the receiver.
+These, `--set-effect-color`, the [side light](#side-lights) commands and [sleep and debounce](#sleep-and-debounce) are all that the command line does without the cable. The [web page](#web-page) can also change key colors through the receiver. Effect color, sleep and debounce have only been tested over the cable. Bluetooth can take several seconds because replies often get lost. If there is no reply, press a key on the keyboard to wake it and retry.
 
 ## Side lights
 
@@ -98,7 +98,7 @@ Colors are red, green, blue, yellow, purple, cyan and white. They apply to modes
 
 ## Battery
 
-`python3 probe.py --read-config` and the web page show the charge and whether the keyboard is charging. Reading it has been tried over the cable only.
+`python3 probe.py --read-config` and the web page show the charge and whether the keyboard is charging. Tested over the cable and the 2.4 GHz receiver.
 
 ## Sleep and debounce
 

@@ -9,8 +9,10 @@ import wireless
 class Keyboard:
     """A fake keyboard that loses one part of its first reply."""
 
-    def __init__(self, confirm=True):
+    def __init__(self, confirm=True, spoil=False):
+        self.spoil = spoil
         self.block = bytes(126) + b"\x5a\xa5"
+        self.colors = bytes(range(126)) * 3
         self.confirm, self.lose, self.pieces, self.sent = confirm, {3}, {}, []
         self.host, self.device = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         threading.Thread(target=self.serve, daemon=True).start()
@@ -25,18 +27,26 @@ class Keyboard:
         while data := self.device.recv(64):
             self.sent.append(data)
             command, total, index = data[1:4]
-            if command == wireless.READ:
+            if command in (wireless.READ, wireless.READ_COLORS):
                 self.device.send(bytes(8))  # a key press
-                for i in range(10):
+                block = self.block if command == wireless.READ else self.colors
+                count = -(-len(block) // 14)
+                for i in range(count):
                     if i not in self.lose:
-                        self.device.send(wireless.message(command, 10, i, self.block[i * 14:i * 14 + 14]))
+                        self.device.send(wireless.message(command, count, i, block[i * 14:i * 14 + 14]))
                 self.lose = set()
             elif command == wireless.BATTERY:
                 self.device.send(wireless.message(command, 1, 0, bytes((64, 1))))
             elif self.confirm:
                 self.pieces[index] = data[5:5 + data[4]]
                 if len(self.pieces) == total:
-                    self.block = b"".join(self.pieces[i] for i in range(total))
+                    block = b"".join(self.pieces[i] for i in range(total))
+                    self.pieces = {}
+                    if command == wireless.WRITE:
+                        self.block = block
+                    else:
+                        self.colors = bytes(378) if self.spoil else block
+                        self.spoil = False
                 self.device.send(wireless.message(command, total, index))
         self.device.close()
 
@@ -59,6 +69,23 @@ class WirelessTests(unittest.TestCase):
         updated[86] = 1
         self.assertEqual(wireless.write_config(keyboard, updated), updated)
         self.assertEqual(keyboard.block, updated)
+
+    def test_colors_are_written_in_pieces_and_verified(self):
+        keyboard = self.keyboard()
+        original = wireless.read_colors(keyboard)
+        self.assertEqual(original, keyboard.colors)
+        wireless.write_colors(keyboard, original)
+        self.assertNotIn(wireless.WRITE_COLORS, {data[1] for data in keyboard.sent})
+        updated = b"\x55" + original[1:]
+        wireless.write_colors(keyboard, updated)
+        self.assertEqual(keyboard.colors, updated)
+
+    def test_failed_color_write_puts_the_old_colors_back(self):
+        keyboard = self.keyboard(spoil=True)
+        original = keyboard.colors
+        with self.assertRaisesRegex(ValueError, "verified"):
+            wireless.write_colors(keyboard, b"\x55" + original[1:])
+        self.assertEqual(keyboard.colors, original)
 
     def test_battery(self):
         self.assertEqual(wireless.read_battery(self.keyboard()), {"level": 64, "status": "on battery"})
