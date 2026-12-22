@@ -10,7 +10,9 @@ from pathlib import Path
 CONFIG_HEADER = bytes.fromhex("00 00 01 00 80 00")
 SET_FEATURE = 0xC2084806
 GET_FEATURE = 0xC2084807
-EFFECT_MODES = {15: 0, 17: 0, 18: 1}
+EFFECT_MODES = {effect: int(effect == 18) for effect in range(1, 19)}
+BRIGHTNESS_EFFECTS = tuple(effect for effect in EFFECT_MODES if effect not in (4, 7))
+SPEED_EFFECTS = BRIGHTNESS_EFFECTS[1:]
 
 
 def read_config(device):
@@ -40,10 +42,14 @@ def update_lighting(device, config, brightness, speed, effect=None):
     else:
         offset = 0x3A + 2 * (active - 1)
         if brightness is not None:
+            if active not in BRIGHTNESS_EFFECTS:
+                raise ValueError(f"Brightness control has not been verified for effect {active}")
             if config[offset] > 4:
                 raise ValueError("Current brightness is outside the MK75 range")
             updated[offset] = brightness
         if speed is not None:
+            if active not in SPEED_EFFECTS:
+                raise ValueError(f"Speed control has not been verified for effect {active}")
             if config[offset + 1] >> 4 > 4:
                 raise ValueError("Current speed is outside the MK75 range")
             updated[offset + 1] = (speed << 4) | (updated[offset + 1] & 0x0F)
@@ -66,9 +72,9 @@ def describe_lighting(config):
     # The first 19 entries are serialized by the Windows lighting code.
     if 1 <= effect <= 19 and config[offset] <= 4:
         verified = config[9] == EFFECT_MODES.get(effect)
-        label = "brightness" if verified else "candidate brightness"
+        label = "brightness" if verified and effect in BRIGHTNESS_EFFECTS else "candidate brightness"
         description = f"Effect {effect}: {label} {config[offset]} (offset 0x{offset:02x})"
-        if verified:
+        if verified and effect in SPEED_EFFECTS:
             description += f", speed {config[offset + 1] >> 4}"
         return description
     return f"Effect {effect}: brightness layout unverified"
