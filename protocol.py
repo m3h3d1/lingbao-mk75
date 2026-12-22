@@ -151,6 +151,10 @@ def validate_profile(profile):
         fields.add("brightness")
     if effect in SPEED_EFFECTS:
         fields.add("speed")
+    if effect in COLOR_EFFECTS and "color" in profile:  # older files have no color
+        fields.add("color")
+        if not 0 <= profile["color"] < len(EFFECT_COLORS):
+            raise ValueError("Profile color must be between 0 and 7")
     if effect in (4, 7) and not profile.keys() & {"brightness", "speed"}:
         fields -= {"brightness", "speed"}  # files saved before these levels were supported
     if effect == CUSTOM_EFFECT:
@@ -186,6 +190,8 @@ def lighting_profile(config, device=None):
         profile["brightness"] = config[offset]
     if effect in SPEED_EFFECTS:
         profile["speed"] = config[offset + 1] >> 4
+    if effect in COLOR_EFFECTS and config[offset + 1] & 0x0F < len(EFFECT_COLORS):
+        profile["color"] = config[offset + 1] & 0x0F
     if effect == CUSTOM_EFFECT:
         colors = read_colors(device)
         profile["colors"] = {str(i): bytes(colors[i]).hex() for i in read_key_map(device) if i < COLOR_SLOTS}
@@ -205,7 +211,9 @@ def apply_profile(device, config, profile):
 def _apply_effect(device, config, profile):
     effect = profile["effect"]
     if effect != CUSTOM_EFFECT:
-        return update_lighting(device, config, profile.get("brightness"), profile.get("speed"), effect)
+        return update_lighting(
+            device, config, profile.get("brightness"), profile.get("speed"), effect, color=profile.get("color")
+        )
     _active_effect(config)
     if config[11] != 0x20:
         raise ValueError("Only custom color group 0 has been verified")

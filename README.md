@@ -56,11 +56,11 @@ These controls passed settings readback. Visible effects can differ from driver 
 python3 web.py
 ```
 
-This opens `http://127.0.0.1:8075` with effects, side lights, key colors and music modes. Press Ctrl+C in the terminal to stop it; music stops too and your effect comes back. It needs nothing beyond Python and works offline in any modern browser. Only this computer can open the page.
+This opens `http://127.0.0.1:8075` with effects, side lights, key colors, music modes, profiles, sleep time and backups. Press Ctrl+C in the terminal to stop it; music stops too and your effect comes back. It needs nothing beyond Python and works offline in any modern browser. Only this computer can open the page.
 
 The keyboard picture imitates the current effect. In a music mode it shows the lights actually being sent, and before you start one it plays a test sound through the same code.
 
-Key colors work over the cable and the 2.4 GHz receiver, but not Bluetooth. Music needs the cable. With several connections plugged in, add `--device /dev/hidrawN`. Remapping, sleep, debounce, profiles and backups are only on the command line.
+Key colors work over the cable and the 2.4 GHz receiver, but not Bluetooth. Music needs the cable. With several connections plugged in, add `--device /dev/hidrawN`. Backups need the cable. Profiles saved on the page are files in `~/.config/lingbao-mk75/profiles`, which `--load-profile` can also read. Remapping and debounce are only on the command line.
 
 ## Without the cable
 
@@ -138,7 +138,7 @@ Restore a backup only to the keyboard it came from: a key map from another model
 
 ## Profiles and a reversible USB check
 
-Save the active effect and its supported levels to a new file. For example, effect 15 could produce `{"version":1,"effect":15,"brightness":3,"speed":2}`. Effect 1 omits speed. Effect 0 (off) omits both levels. Only a custom mode 21 profile includes saved colors, as a map from populated slot numbers to six-digit RGB values. Loading it requires the same keyboard matrix. Existing backup files are never overwritten. A profile does not save the levels of other effects.
+Save the active effect and its supported levels to a new file. For example, effect 15 could produce `{"version":1,"effect":15,"brightness":3,"speed":2}`. Effects with a color setting also save it. Effect 1 omits speed. Effect 0 (off) omits both levels. Only a custom mode 21 profile includes saved colors, as a map from populated slot numbers to six-digit RGB values. Loading it requires the same keyboard matrix. Existing backup files are never overwritten. A profile does not save the levels of other effects.
 
 Change only the effect, then restore it. If effect 0 is already active, use 15 for the temporary change. Check that both configuration lines match. Stop if the backup fails.
 

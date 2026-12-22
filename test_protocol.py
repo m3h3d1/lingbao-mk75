@@ -33,6 +33,8 @@ class ProtocolTests(unittest.TestCase):
                     expected["brightness"] = 4
                     if effect != 1:
                         expected["speed"] = 0
+                if effect in protocol.COLOR_EFFECTS:
+                    expected["color"] = 7
                 profile = protocol.lighting_profile(config)
                 self.assertEqual(profile, expected)
                 result = protocol.update_lighting(
@@ -402,3 +404,13 @@ class ProtocolTests(unittest.TestCase):
         for reply in ((header + b"\xff\x01", 10), (bytes(10), 10), (header, 8)):
             with patch.object(protocol, "query_report", return_value=reply), self.assertRaises(ValueError):
                 protocol.read_battery(None)
+
+    def test_profile_color_is_applied_and_checked(self):
+        config = bytearray(128)
+        config[9:12] = 0, 12, 0x20
+        profile = {"version": 1, "effect": 2, "brightness": 1, "speed": 2, "color": 5}
+        with patch.object(protocol, "_write_config", side_effect=lambda _device, updated: updated):
+            self.assertEqual(protocol.apply_profile(object(), config, profile)[0x3C:0x3E], b"\x01\x25")
+        for bad in ({**profile, "color": 8}, {**profile, "effect": 3}):
+            with self.assertRaises(ValueError):
+                protocol.validate_profile(bad)

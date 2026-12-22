@@ -24,12 +24,13 @@ from music import MODES, NAMES, RECTS
 from probe import BLUETOOTH_NAME, EFFECT_NAMES, KEY_SLOTS, RECEIVER_NAME, discover_devices, select_device
 from protocol import (
     BRIGHTNESS_EFFECTS, COLOR_EFFECTS, COLOR_SLOTS, CUSTOM_EFFECT, EFFECT_COLORS, EFFECT_MODES, SIDE_FIELDS,
-    SIDE_MODES, SPEED_EFFECTS, apply_profile, read_battery, read_colors, read_config, read_key_map,
-    update_lighting, update_side_light,
+    SIDE_MODES, SLEEP, SLEEP_SECONDS, SPEED_EFFECTS, apply_profile, backup, lighting_profile, read_battery, read_colors,
+    read_config, read_key_map, restore_backup, update_device, update_lighting, update_side_light, validate_profile,
 )
 
 PORT = 8075
 HERE = Path(__file__).resolve().parent
+PROFILES = Path.home() / ".config/lingbao-mk75/profiles"
 LINKS = {BLUETOOTH_NAME: "bluetooth", RECEIVER_NAME: "receiver"}
 
 PAGE_DATA = {
@@ -40,6 +41,7 @@ PAGE_DATA = {
     ],
     "colors": EFFECT_COLORS,
     "sideModes": SIDE_MODES,
+    "sleep": SLEEP_SECONDS,
     "music": NAMES,
     "keys": [{"slot": slot, "name": name, "rect": RECTS[slot]} for name, slot in KEY_SLOTS.items()],
 }
@@ -69,6 +71,15 @@ def music_preview(mode, color, brightness, gentle):
     """Frames 60 ms apart of a music mode reacting to a test sound."""
     frames = debug.run(mode, debug.test_tone(4), color and tuple(bytes.fromhex(color)), brightness, gentle)
     return {"frames": [frame.hex() for frame in frames[::3]]}
+
+
+def paint_wirelessly(device, painted):
+    table = bytearray(wireless.read_colors(device))
+    for slot, color in painted.items():
+        if not isinstance(color, str) or not re.fullmatch(r"[0-9a-fA-F]{6}", color):
+            raise ValueError("Expected six-digit colors")
+        table[int(slot)::COLOR_SLOTS] = bytes.fromhex(color)
+    wireless.write_colors(device, bytes(table))
 
 
 class Keyboard:
@@ -120,6 +131,8 @@ class Keyboard:
         self.last = {
             "link": link,
             "battery": self.battery,
+            "sleep": config[SLEEP] * 30 if config[SLEEP] * 30 in SLEEP_SECONDS else None,
+            "profiles": sorted((path.stem for path in PROFILES.glob("*.json")), key=str.lower),
             "effect": effect,
             "brightness": config[offset] if effect in BRIGHTNESS_EFFECTS else None,
             "speed": config[offset + 1] >> 4 if effect in SPEED_EFFECTS else None,
@@ -173,18 +186,72 @@ class Keyboard:
             if link == "bluetooth":
                 raise ValueError("Connect the cable or the 2.4 GHz receiver to change key colors")
             if link == "receiver":
-                table = bytearray(wireless.read_colors(device))
-                for slot, color in painted.items():
-                    if not isinstance(color, str) or not re.fullmatch(r"[0-9a-fA-F]{6}", color):
-                        raise ValueError("Expected six-digit colors")
-                    table[int(slot)::COLOR_SLOTS] = bytes.fromhex(color)
-                wireless.write_colors(device, bytes(table))
+                paint_wirelessly(device, painted)
                 return update_lighting(device, config, None, None, CUSTOM_EFFECT, write)
             table = read_colors(device)
             colors = {str(slot): bytes(table[slot]).hex() for slot in read_key_map(device) if slot < COLOR_SLOTS}
             if painted.keys() - colors.keys():
                 raise ValueError("A painted key is turned off. Set it back to default first")
             return apply_profile(device, config, {"version": 1, "effect": CUSTOM_EFFECT, "colors": colors | painted})
+        return self.change(action)
+
+    def set_sleep(self, data):
+        seconds = only(data, "seconds").get("seconds")
+        if type(seconds) is not int:
+            raise ValueError("Expected a sleep time in seconds")
+        return self.change(lambda device, link, config, write: update_device(device, config, seconds, write=write))
+
+    def set_profile(self, data):
+        only(data, "save", "load", "delete")
+        (task, name), *more = data.items()
+        if more or not isinstance(name, str) or not re.fullmatch(r"[\w-][\w -]{0,38}[\w-]|[\w-]", name):
+            raise ValueError("Use letters, numbers, spaces and dashes for the name, up to 40")
+        path = PROFILES / f"{name}.json"
+        if task != "save" and not path.exists():
+            raise ValueError(f"There is no profile called {name}")
+
+        def action(device, link, config, write):
+            if task == "delete":
+                path.unlink()
+            elif task == "load":
+                return self.load_profile(json.loads(path.read_text(encoding="utf-8")), device, link, config, write)
+            else:
+                if path.exists():
+                    raise ValueError(f"{name} already exists. Choose another name or delete it first")
+                if link != "cable" and config[10] == CUSTOM_EFFECT:
+                    raise ValueError("Connect the cable to save key colors in a profile")
+                profile = lighting_profile(config, device)
+                PROFILES.mkdir(parents=True, exist_ok=True)
+                path.write_text(json.dumps(profile, indent=2) + "\n", encoding="utf-8")
+            return config
+        return self.change(action)
+
+    def load_profile(self, profile, device, link, config, write):
+        if link == "cable":
+            return apply_profile(device, config, profile)
+        validate_profile(profile)
+        if profile["effect"] == CUSTOM_EFFECT:
+            if link == "bluetooth":
+                raise ValueError("Connect the cable or the 2.4 GHz receiver to load key colors")
+            paint_wirelessly(device, profile["colors"])
+        config = update_lighting(
+            device, config, profile.get("brightness"), profile.get("speed"), profile["effect"], write, profile.get("color")
+        )
+        return update_side_light(device, config, **profile["side"], write=write) if "side" in profile else config
+
+    def backup(self, _data):
+        with self.lock:
+            self.stop_music()
+            with self.open() as (device, link):
+                if link != "cable":
+                    raise ValueError("Connect the cable to make a backup")
+                return backup(device)
+
+    def restore(self, data):
+        def action(device, link, config, write):
+            if link != "cable":
+                raise ValueError("Connect the cable to restore a backup")
+            return restore_backup(device, config, data)
         return self.change(action)
 
     def set_music(self, data):
@@ -292,6 +359,8 @@ class Handler(BaseHTTPRequestHandler):
         action = {
             "/api/lighting": keyboard.set_lighting, "/api/side": keyboard.set_side,
             "/api/colors": keyboard.set_colors, "/api/music": keyboard.set_music,
+            "/api/sleep": keyboard.set_sleep, "/api/profile": keyboard.set_profile,
+            "/api/backup": keyboard.backup, "/api/restore": keyboard.restore,
             "/api/preview": lambda data: music_preview(*music_options(data)),
         }.get(self.path)
         if action is None:

@@ -22,14 +22,14 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 ### 3. Optional
 
 - Custom animations and typing effects
-- Remapping, sleep, debounce and backups on the web page
+- Remapping and debounce on the web page
 - Tray icon and starting at login
 
 ## Improvements to what we have
 
 - **Bluetooth reads:** one read failed during testing with no known cause. Find out why.
 - **Music movement:** modes 5 and 10 move every 20 ms, but frames go out about every 60 ms, so movement may look jumpy.
-- **Profiles:** work only over the cable. Effect and side-light profiles could also work over wireless.
+- **Profiles:** on the command line they work only over the cable. The web page can also load them over wireless.
 
 ## Still to check by eye
 

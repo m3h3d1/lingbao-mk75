@@ -97,6 +97,11 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; m
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
 .main { background: var(--accent); color: var(--on-accent); padding: 9px 22px; font-weight: 600; }
 .main:hover { background: var(--accent); filter: brightness(1.08); }
+#profile-name { flex: 1; min-width: 100px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 9px; background: none; }
+#profiles { max-height: 150px; overflow-y: auto; margin-top: 10px; }
+#profiles div { display: flex; gap: 6px; margin-top: 6px; }
+#profiles button { font-size: 13.5px; padding: 7px 11px; }
+#profiles button:first-child { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .hint { color: var(--soft); margin: 0; }
 @media (max-width: 960px) {
   .columns { grid-template-columns: 1fr 1fr; }
@@ -125,6 +130,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; m
       <button data-tab="lighting">Lighting</button>
       <button data-tab="keys">Key colors</button>
       <button data-tab="music">Music</button>
+      <button data-tab="settings">Settings</button>
     </nav>
     <div class="right"><div id="link">Looking for the keyboard</div><span class="hint" id="charging" hidden>Charging</span><button id="theme"></button></div>
   </header>
@@ -197,6 +203,26 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; m
       </section>
     </div>
     <section class="cable-note"><p class="hint">Connect the cable to use music modes.</p></section>
+  </div>
+
+  <div class="columns three" data-panel="settings">
+    <section>
+      <h2>Profiles</h2>
+      <p class="hint">Save the current effect and side lights, then switch back to them later.</p>
+      <div class="actions"><input id="profile-name" maxlength="40" placeholder="Name" aria-label="Profile name"><button class="main" id="profile-save">Save current</button></div>
+      <div id="profiles"></div>
+    </section>
+    <section>
+      <h2>Sleep time</h2>
+      <p class="hint">Used when the cable is not connected.</p>
+      <div class="chips actions" id="sleep"></div>
+    </section>
+    <section>
+      <h2>Backup</h2>
+      <p class="hint" id="backup-note"></p>
+      <div class="actions"><button class="main" id="backup">Download</button><button id="restore">Restore…</button></div>
+      <input id="restore-file" type="file" accept=".json,application/json" hidden>
+    </section>
   </div>
 </main>
 
@@ -564,6 +590,19 @@ function draw() {
   $("#apply").disabled = !changes && state.effect === 21;
   $("#discard").disabled = !changes;
 
+  press("#sleep", state.sleep);
+  if ($("#profiles").dataset.names !== JSON.stringify(state.profiles)) {
+    $("#profiles").dataset.names = JSON.stringify(state.profiles);
+    $("#profiles").replaceChildren(...state.profiles.map((name) => {
+      const line = document.createElement("div");
+      button(line, name, () => run("/api/profile", {load: name}), name).title = `Use ${name}`;
+      button(line, "Delete", () => { if (confirm(`Delete the profile ${name}?`)) run("/api/profile", {delete: name}); }).ariaLabel = `Delete ${name}`;
+      return line;
+    }));
+  }
+  $("#backup").disabled = $("#restore").disabled = !cable;
+  $("#backup-note").textContent = cable ? "Saves all settings, key colors and the key map to a file." : "Connect the cable to back up or restore.";
+
   press("#modes", state.music || mode);
   $("#original").ariaPressed = !musicColor;
   $("#play").textContent = state.music ? "Stop" : "Start";
@@ -644,6 +683,33 @@ $("#gentle").onchange = musicChanged;
 $("#original").onclick = () => { musicColor = null; musicChanged(); };
 $("#music-color").onchange = () => { musicColor = $("#music-color").value.slice(1); musicChanged(); };
 $("#play").onclick = () => music(!state.music);
+for (const seconds of data.sleep) {
+  button($("#sleep"), !seconds ? "Never" : seconds < 60 ? `${seconds} sec` : `${seconds / 60} min`, () => run("/api/sleep", {seconds}), seconds);
+}
+const saveProfile = () => run("/api/profile", {save: $("#profile-name").value.trim()}, () => { $("#profile-name").value = ""; });
+$("#profile-save").onclick = saveProfile;
+$("#profile-name").onkeydown = (event) => { if (event.key === "Enter") saveProfile(); };
+$("#backup").onclick = () => {
+  say("Reading the keyboard…");
+  queue = queue.then(async () => {
+    try {
+      const file = new Blob([JSON.stringify(await call("/api/backup", {}), null, 2) + "\n"], {type: "application/json"});
+      const link = Object.assign(document.createElement("a"), {href: URL.createObjectURL(file), download: `mk75-backup-${new Date().toLocaleDateString("sv")}.json`});
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      say("Backup downloaded");
+    } catch (error) { say(error.message, true); }
+  });
+};
+$("#restore").onclick = () => $("#restore-file").click();
+$("#restore-file").onchange = async (event) => {
+  const [file] = event.target.files;
+  let saved = null;
+  try { saved = JSON.parse(await file.text()); } catch {}
+  event.target.value = "";
+  if (saved?.backup !== 1) say("This is not an MK75 backup file", true);
+  else if (confirm(`Restore ${file.name}? This replaces all settings, key colors and the key map. Only use a backup from this keyboard, and leave the cable connected.`)) run("/api/restore", saved);
+};
 $("#fill").onclick = () => { keys.forEach((key) => paint(key)); draw(); };
 $("#discard").onclick = () => { draft = {}; draw(); };
 $("#apply").onclick = () => {

@@ -4,9 +4,11 @@ import json
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import protocol
@@ -25,6 +27,7 @@ class FakeKeyboard(web.Keyboard):
         self.config[0x12:0x16] = 3, 2, 4, 4
         self.config[-2:] = b"\x5a\xa5"
         self.table = bytearray(384)
+        self.layers = [bytes([layer]) * 510 + b"\x5a\xa5" for layer in range(4)]
         self.writes = []
 
     @contextlib.contextmanager
@@ -41,6 +44,10 @@ class FakeKeyboard(web.Keyboard):
     def write_colors(self, _device, table):
         self.writes.append("colors")
         self.table = bytearray(table)
+
+    def write_layer(self, _device, layer, data):
+        self.writes.append("keys")
+        self.layers[layer] = data
 
     def patches(self):
         def read(_device):
@@ -62,12 +69,20 @@ class FakeKeyboard(web.Keyboard):
             patch.object(protocol, "_read_color_table", lambda _device: bytearray(self.table)),
             patch.object(protocol, "_write_config", self.write), patch.object(web.wireless, "write_config", self.write),
             patch.object(protocol, "_write_colors", self.write_colors),
+            patch.object(protocol, "read_key_layer", lambda _device, layer: self.layers[layer]),
+            patch.object(protocol, "write_key_layer", self.write_layer),
         )
 
 
 class WebTests(unittest.TestCase):
     def start(self, link="cable"):
         self.keyboard = FakeKeyboard(link)
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.profiles = Path(folder.name) / "profiles"
+        profiles = patch.object(web, "PROFILES", self.profiles)
+        profiles.start()
+        self.addCleanup(profiles.stop)
         for item in self.keyboard.patches():
             item.start()
             self.addCleanup(item.stop)
@@ -170,6 +185,62 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.keyboard.writes, ["colors", "settings"])
         self.assertEqual(sum(a != b for a, b in zip(stored, self.keyboard.table)), 3)
         self.assertEqual(self.request("/api/music", {"mode": 1})[0], 400)
+
+    def test_sleep_time(self):
+        self.start("receiver")
+        self.assertEqual(self.request("/api/state")[1]["sleep"], 0)
+        self.assertEqual(self.request("/api/sleep", {"seconds": 300})[1]["sleep"], 300)
+        for bad in (45, 60.0, "60", True, None):
+            self.assertEqual(self.request("/api/sleep", {"seconds": bad})[0], 400)
+        self.assertEqual(self.keyboard.writes, ["settings"])
+
+    def test_profiles_are_saved_loaded_and_deleted(self):
+        self.start()
+        self.assertEqual(self.request("/api/profile", {"save": "My look"})[1]["profiles"], ["My look"])
+        self.assertEqual(self.request("/api/profile", {"save": "My look"})[0], 400)
+        self.assertEqual(self.keyboard.writes, [])
+        for link in ("cable", "bluetooth"):
+            self.keyboard.link = link
+            self.request("/api/lighting", {"effect": 12, "color": 5, "brightness": 1})
+            self.request("/api/lighting", {"effect": 0})
+            self.request("/api/side", {"mode": 1})
+            state = self.request("/api/profile", {"load": "My look"})[1]
+            self.assertEqual((state["effect"], state["brightness"], state["color"], state["side"]["mode"]), (12, 3, 3, 3))
+        self.assertEqual(self.request("/api/profile", {"delete": "My look"})[1]["profiles"], [])
+        for bad in ("", "../x", "a/b", ".x", "x" * 41, "a ", 5, None):
+            for task in ("save", "load", "delete"):
+                self.assertEqual(self.request("/api/profile", {task: bad})[0], 400)
+        self.assertEqual(self.request("/api/profile", {"load": "missing"})[0], 400)
+        self.assertEqual(list(self.profiles.iterdir()), [])
+
+    def test_key_color_profile_works_through_the_receiver(self):
+        self.start()
+        self.request("/api/colors", {"colors": {"0": "123456"}})
+        self.assertEqual(self.request("/api/profile", {"save": "Keys"})[0], 200)
+        self.request("/api/colors", {"colors": {"0": "ffffff"}})
+        self.keyboard.link = "receiver"
+        self.assertEqual(self.request("/api/profile", {"load": "Keys"})[1]["colors"]["0"], "123456")
+        self.assertIn("cable", self.request("/api/profile", {"save": "More"})[1]["error"])
+
+    def test_backup_and_restore(self):
+        self.start()
+        saved = self.request("/api/backup", {})[1]
+        protocol.validate_backup(saved)
+        self.assertEqual(self.keyboard.writes, [])
+        config, layers = bytes(self.keyboard.config), list(self.keyboard.layers)
+        self.request("/api/lighting", {"effect": 1})
+        self.keyboard.layers[0] = b"\x09" * 510 + b"\x5a\xa5"
+        self.keyboard.writes.clear()
+        for bad in ({"backup": 1}, {**saved, "settings": "00"}, {**saved, "key_map": []}):
+            self.assertEqual(self.request("/api/restore", bad)[0], 400)
+        self.keyboard.link = "receiver"
+        for path, data in (("restore", saved), ("backup", {})):
+            self.assertIn("cable", self.request(f"/api/{path}", data)[1]["error"])
+        self.assertEqual(self.keyboard.writes, [])
+        self.keyboard.link = "cable"
+        self.assertEqual(self.request("/api/restore", saved)[1]["effect"], 12)
+        self.assertEqual((bytes(self.keyboard.config), self.keyboard.layers), (config, layers))
+        self.assertEqual(self.keyboard.writes, ["settings", "keys"])
 
     def test_music_stops_before_another_change(self):
         self.start()
