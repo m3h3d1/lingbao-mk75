@@ -1,7 +1,12 @@
+import contextlib
+import io
 import math
 import random
+import tempfile
 import unittest
+from pathlib import Path
 
+import debug
 import music
 from probe import KEY_SLOTS
 
@@ -94,6 +99,11 @@ class MusicTests(unittest.TestCase):
         mode.level = [0] * 23
         mode.draw()
         self.assertEqual(mode.peak, 95)
+
+    def test_debug_preview_writes_a_picture_per_mode(self):
+        with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
+            debug.main(["1", "--seconds", "1", "--out", directory])
+            self.assertEqual((Path(directory) / "mode1.png").read_bytes()[:4], b"\x89PNG")
 
 
 if __name__ == "__main__":

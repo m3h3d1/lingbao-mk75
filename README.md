@@ -101,6 +101,17 @@ An earlier frame format made every mode look like a left-to-right sweep, so the 
 python3 probe.py --device "$device" --music-mode 1
 ```
 
+## Debugging music modes
+
+`debug.py` runs the modes without the keyboard. It prints how much of each keyboard row is lit and writes six snapshots per mode to `preview/`.
+
+```sh
+python3 debug.py            # all modes, built-in test tone
+python3 debug.py 1 9 --live # chosen modes, current desktop audio
+```
+
+It shows what the program sends, not what the keyboard does with it.
+
 ## Project files
 
 - [probe.py](probe.py) provides device discovery and the command line.
