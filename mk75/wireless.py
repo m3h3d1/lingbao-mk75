@@ -4,7 +4,7 @@ import os
 import select
 import time
 
-from protocol import battery
+from .cable import battery
 
 READ, WRITE, BATTERY = 0x44, 0x04, 0x4A
 READ_COLORS, WRITE_COLORS = 0x42, 0x02

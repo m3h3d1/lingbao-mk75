@@ -11,11 +11,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import protocol
-import web
+from mk75 import cable, server
 
 
-class FakeKeyboard(web.Keyboard):
+class FakeKeyboard(server.Keyboard):
     """Keeps settings in memory so tests never reach a connected keyboard."""
 
     def __init__(self, link="cable"):
@@ -56,21 +55,21 @@ class FakeKeyboard(web.Keyboard):
         def colors(_device):
             return tuple(zip(self.table[:126], self.table[126:252], self.table[252:378]))
 
-        key_map = {slot: b"key" for slot in (*web.KEY_SLOTS.values(), 23)}
+        key_map = {slot: b"key" for slot in (*server.KEY_SLOTS.values(), 23)}
         return (
-            patch.object(web, "discover_devices", side_effect=AssertionError("real keyboard")),
-            patch.object(web, "read_battery", return_value={"level": 80, "status": "charging"}),
-            patch.object(web.wireless, "read_colors", lambda _device: bytes(self.table[:378])),
-            patch.object(web.wireless, "write_colors", self.write_colors),
-            patch.object(web.wireless, "read_battery", side_effect=ValueError("No battery reply")),
-            patch.object(web, "read_config", read), patch.object(web.wireless, "read_config", read),
-            patch.object(web, "read_colors", colors), patch.object(web, "read_key_map", return_value=key_map),
-            patch.object(protocol, "read_config", read), patch.object(protocol, "read_key_map", return_value=key_map),
-            patch.object(protocol, "_read_color_table", lambda _device: bytearray(self.table)),
-            patch.object(protocol, "_write_config", self.write), patch.object(web.wireless, "write_config", self.write),
-            patch.object(protocol, "_write_colors", self.write_colors),
-            patch.object(protocol, "read_key_layer", lambda _device, layer: self.layers[layer]),
-            patch.object(protocol, "write_key_layer", self.write_layer),
+            patch.object(server, "discover_devices", side_effect=AssertionError("real keyboard")),
+            patch.object(server, "read_battery", return_value={"level": 80, "status": "charging"}),
+            patch.object(server.wireless, "read_colors", lambda _device: bytes(self.table[:378])),
+            patch.object(server.wireless, "write_colors", self.write_colors),
+            patch.object(server.wireless, "read_battery", side_effect=ValueError("No battery reply")),
+            patch.object(server, "read_config", read), patch.object(server.wireless, "read_config", read),
+            patch.object(server, "read_colors", colors), patch.object(server, "read_key_map", return_value=key_map),
+            patch.object(cable, "read_config", read), patch.object(cable, "read_key_map", return_value=key_map),
+            patch.object(cable, "_read_color_table", lambda _device: bytearray(self.table)),
+            patch.object(cable, "_write_config", self.write), patch.object(server.wireless, "write_config", self.write),
+            patch.object(cable, "_write_colors", self.write_colors),
+            patch.object(cable, "read_key_layer", lambda _device, layer: self.layers[layer]),
+            patch.object(cable, "write_key_layer", self.write_layer),
         )
 
 
@@ -80,13 +79,13 @@ class WebTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.profiles = Path(folder.name) / "profiles"
-        profiles = patch.object(web, "PROFILES", self.profiles)
+        profiles = patch.object(server, "PROFILES", self.profiles)
         profiles.start()
         self.addCleanup(profiles.stop)
         for item in self.keyboard.patches():
             item.start()
             self.addCleanup(item.stop)
-        self.server = web.make_server(self.keyboard, 0)
+        self.server = server.make_server(self.keyboard, 0)
         self.port = self.server.server_address[1]
         thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01})
         thread.start()
@@ -120,7 +119,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
 
     def test_effects_the_windows_app_hides_are_not_offered(self):
-        self.assertEqual([effect["id"] for effect in web.PAGE_DATA["effects"]],
+        self.assertEqual([effect["id"] for effect in server.PAGE_DATA["effects"]],
                          [0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 15, 16, 17, 21])
 
     def test_lighting_and_side_changes(self):
@@ -150,7 +149,7 @@ class WebTests(unittest.TestCase):
             ("music", {"mode": 1, "color": "--help"}), ("music", {"mode": 1, "brightness": 0}),
             ("music", {"mode": 1, "gentle": "yes"}), ("lighting", "[1]"), ("lighting", "{"), ("lighting", "x" * 20001),
         ):
-            with self.subTest(path=path, data=str(data)[:40]), patch.object(web.subprocess, "Popen") as popen:
+            with self.subTest(path=path, data=str(data)[:40]), patch.object(server.subprocess, "Popen") as popen:
                 status, reply = self.request(f"/api/{path}", data)
                 self.assertEqual(status, 400)
                 self.assertTrue(reply["error"])
@@ -161,7 +160,7 @@ class WebTests(unittest.TestCase):
         self.start()
         self.keyboard.table[9], self.keyboard.table[23] = 0x11, 0x22
         status, state = self.request("/api/colors", {"colors": {"0": "123456"}})
-        self.assertEqual((status, state["effect"]), (200, web.CUSTOM_EFFECT))
+        self.assertEqual((status, state["effect"]), (200, server.CUSTOM_EFFECT))
         self.assertEqual((state["colors"]["0"], state["colors"]["9"]), ("123456", "110000"))
         self.assertEqual(self.keyboard.table[23], 0x22)
         self.assertEqual(self.keyboard.writes, ["colors", "settings"])
@@ -229,7 +228,7 @@ class WebTests(unittest.TestCase):
     def test_backup_and_restore(self):
         self.start()
         saved = self.request("/api/backup", {})[1]
-        protocol.validate_backup(saved)
+        cable.validate_backup(saved)
         self.assertEqual(self.keyboard.writes, [])
         config, layers = bytes(self.keyboard.config), list(self.keyboard.layers)
         self.request("/api/lighting", {"effect": 1})
@@ -255,7 +254,7 @@ class WebTests(unittest.TestCase):
             children.append((command, real([sys.executable, "-c", waiting], **options)))
             return children[-1][1]
 
-        with patch.object(web.subprocess, "Popen", side_effect=popen):
+        with patch.object(server.subprocess, "Popen", side_effect=popen):
             state = self.request("/api/music", {"mode": 2, "color": "00ffff", "brightness": 2, "gentle": True})[1]
         self.assertEqual(state["music"], 2)
         command, child = children[0]
@@ -295,7 +294,7 @@ class WebTests(unittest.TestCase):
     def test_music_that_ends_by_itself_is_explained(self):
         self.start()
         real = subprocess.Popen
-        with patch.object(web.subprocess, "Popen", side_effect=lambda _command, **options: real(
+        with patch.object(server.subprocess, "Popen", side_effect=lambda _command, **options: real(
             [sys.executable, "-c", "print('no audio')"], **options
         )):
             self.request("/api/music", {"mode": 1})
@@ -307,22 +306,22 @@ class WebTests(unittest.TestCase):
     def test_closing_the_server_stops_music(self):
         keyboard = FakeKeyboard()
         with (
-            patch.object(web, "Keyboard", return_value=keyboard), patch.object(keyboard, "stop_music") as stop,
-            patch.object(web, "make_server") as make, patch.object(web.signal, "signal"),
+            patch.object(server, "Keyboard", return_value=keyboard), patch.object(keyboard, "stop_music") as stop,
+            patch.object(server, "make_server") as make, patch.object(server.signal, "signal"),
             patch.object(sys, "argv", ["web.py", "--no-browser"]), patch("builtins.print"),
         ):
             make.return_value.keyboard = keyboard
             make.return_value.serve_forever.side_effect = KeyboardInterrupt
-            self.assertEqual(web.main(), 0)
+            self.assertEqual(server.main(), 0)
         stop.assert_called_once_with()
 
     def test_busy_keyboard_does_not_hang(self):
         with (
-            patch.object(web, "discover_devices", return_value=[(web.Path("/dev/null"), "MK75")]),
-            patch.object(web.fcntl, "flock", side_effect=BlockingIOError), patch.object(web.time, "sleep"),
+            patch.object(server, "discover_devices", return_value=[(server.Path("/dev/null"), "MK75")]),
+            patch.object(server.fcntl, "flock", side_effect=BlockingIOError), patch.object(server.time, "sleep"),
             self.assertRaisesRegex(ValueError, "Another program"),
         ):
-            web.Keyboard().state()
+            server.Keyboard().state()
 
 
 if __name__ == "__main__":

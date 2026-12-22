@@ -26,7 +26,7 @@
 
 ## Linux compatibility
 
-See the [Linux compatibility plan](PLAN.md) for implementation steps and success checks.
+See the [roadmap](ROADMAP.md) for remaining work and checks.
 
 Run `python3 lingbao-mk75/probe.py` from the workspace root to locate wired USB interface 1 and check access to its device node. With no options, the probe reads Linux device metadata only and needs no Python packages. For writes, use `--device` with the current path shown by the probe. This is an explicit selection because multiple keyboards share the USB ID.
 
@@ -192,7 +192,7 @@ These findings come from reading `OemDrv.exe`. All ten modes are ported in `musi
 
 ### User manual observations
 
-The supplied [MK75 user manual](../lingbao%20mk75%20manual.pdf) documents 16 built-in main-key RGB modes plus Off, selected by Fn + backslash. It describes driver-assisted music lighting with 10 selectable submodes and custom colors. It also says some dynamic modes may ignore color changes. These are user-facing claims and do not establish which Linux HID command implements them.
+The supplied [MK75 user manual](../../lingbao%20mk75%20manual.pdf) documents 16 built-in main-key RGB modes plus Off, selected by Fn + backslash. It describes driver-assisted music lighting with 10 selectable submodes and custom colors. It also says some dynamic modes may ignore color changes. These are user-facing claims and do not establish which Linux HID command implements them.
 
 The manual describes decorative side lighting separately. Fn + Right Alt changes brightness in a five-step cycle, and the user confirmed all five steps. Fn + Right Ctrl changes side-light speed, Fn + /? changes its color, and Fn + Right Shift changes its mode. The host-side settings are described under Music and side lighting.
 

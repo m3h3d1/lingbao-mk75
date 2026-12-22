@@ -16,7 +16,7 @@ Several keyboards share USB ID `258a:010c`. Confirm which path appears when you 
 Install the access rule once, then reconnect the keyboard:
 
 ```sh
-sudo cp 70-lingbao-mk75.rules /etc/udev/rules.d/
+sudo cp udev/70-lingbao-mk75.rules /etc/udev/rules.d/
 sudo udevadm control --reload
 ```
 
@@ -205,11 +205,11 @@ python3 probe.py --music-mode 1
 
 ## Debugging music modes
 
-`debug.py` runs the modes without the keyboard. It prints how much of each keyboard row is lit and writes six snapshots per mode to `preview/`.
+`mk75.preview` runs the modes without the keyboard. It prints how much of each keyboard row is lit and writes six snapshots per mode to `preview/`.
 
 ```sh
-python3 debug.py            # all modes, built-in test tone
-python3 debug.py 1 9 --live # chosen modes, current desktop audio
+python3 -m mk75.preview            # all modes, built-in test tone
+python3 -m mk75.preview 1 9 --live # chosen modes, current desktop audio
 ```
 
 It shows what the program sends, not what the keyboard does with it.
@@ -224,11 +224,13 @@ python3 probe.py --music-mode 1 --music-color 00ffff --music-brightness 2 --musi
 
 ## Project files
 
-- [probe.py](probe.py) provides device discovery and the command line.
-- [music.py](music.py) builds the music mode frames.
-- [protocol.py](protocol.py) handles wired HID reports and lighting settings.
-- [web.py](web.py) and [web.html](web.html) are the local web page.
-- [70-lingbao-mk75.rules](70-lingbao-mk75.rules) gives the desktop user access to the keyboard.
-- [PROTOCOL.md](PROTOCOL.md) records the Windows build analysis and hardware evidence.
-- [ROADMAP.md](ROADMAP.md) lists missing features and improvements.
-- [PLAN.md](PLAN.md) tracks remaining work, including side lighting, music effects, and remaining visual checks.
+- [probe.py](probe.py) and [web.py](web.py) start the command line and the web page.
+- [mk75](mk75) holds the program:
+  - [cable.py](mk75/cable.py) and [wireless.py](mk75/wireless.py) talk to the keyboard.
+  - [cli.py](mk75/cli.py) finds the keyboard and runs the command line.
+  - [music.py](mk75/music.py) builds the music mode frames, and [preview.py](mk75/preview.py) shows them without the keyboard.
+  - [server.py](mk75/server.py) and [page.html](mk75/page.html) are the local web page.
+- [tests](tests) runs with `python3 -m unittest`, without a keyboard.
+- [udev](udev/70-lingbao-mk75.rules) holds the rule that gives the desktop user access to the keyboard.
+- [PROTOCOL.md](docs/PROTOCOL.md) records the Windows build analysis and hardware evidence.
+- [ROADMAP.md](docs/ROADMAP.md) lists missing features, improvements and remaining checks.

@@ -10,8 +10,8 @@ import subprocess
 import zlib
 from pathlib import Path
 
-import music
-from probe import FRAME_GAP, KEY_SLOTS
+from . import music
+from .cli import FRAME_GAP, KEY_SLOTS
 
 WIDTH, HEIGHT, SHOTS = 640, 270, 6
 
@@ -41,7 +41,7 @@ def live_audio(seconds):
 
 
 def run(number, samples, *style):
-    """Return what the keyboard shows after each 20 ms tick, with the same send limit as probe.py."""
+    """Return what the keyboard shows after each 20 ms tick, with the same send limit as music_mode."""
     mode = music.MODES[number](KEY_SLOTS, random.Random(1))
     mode.style(*style)
     frames, current, pending, waited = [], bytes(378), None, FRAME_GAP

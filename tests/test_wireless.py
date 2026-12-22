@@ -3,7 +3,7 @@ import threading
 import unittest
 from unittest.mock import patch
 
-import wireless
+from mk75 import wireless
 
 
 class Keyboard:

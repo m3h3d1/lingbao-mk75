@@ -29,6 +29,7 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 
 - **Bluetooth reads:** one read failed during testing with no known cause. Find out why.
 - **Music movement:** modes 5 and 10 move every 20 ms, but frames go out about every 60 ms, so movement may look jumpy.
+- **Finding the keyboard:** other models share its USB ID, and a lone match is picked automatically. Look for a safe way to tell them apart.
 - **Profiles:** on the command line they work only over the cable. The web page can also load them over wireless.
 
 ## Still to check by eye
@@ -39,6 +40,9 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 - Typing during a music mode and right after Ctrl+C
 - Delete, Fn, Win, End, Page Up, Page Down and `'` lighting the right keys
 - Side lights through the receiver (not run yet)
+- Whether effect 1 responds to speed
+- Whether effect and speed stay the same after reconnecting
+- Whether typing during a music mode causes ripples. Music uses effect 7 as its dark base; effect 0 could replace it
 
 ## Suggested order
 

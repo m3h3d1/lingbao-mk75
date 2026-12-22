@@ -6,9 +6,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import debug
-import music
-from probe import KEY_SLOTS
+from mk75 import music, preview
+from mk75.cli import KEY_SLOTS
 
 
 def tone(frequency, amplitude=8000):
@@ -102,11 +101,11 @@ class MusicTests(unittest.TestCase):
 
     def test_debug_preview_writes_a_picture_per_mode(self):
         with tempfile.TemporaryDirectory() as directory, contextlib.redirect_stdout(io.StringIO()):
-            debug.main(["1", "--seconds", "1", "--out", directory])
+            preview.main(["1", "--seconds", "1", "--out", directory])
             self.assertEqual((Path(directory) / "mode1.png").read_bytes()[:4], b"\x89PNG")
 
     def test_style_sets_one_color_brightness_and_gentle_levels(self):
-        samples = debug.test_tone(1)
+        samples = preview.test_tone(1)
         for number, mode_class in music.MODES.items():
             mode = mode_class(KEY_SLOTS, random.Random(1))
             mode.style((200, 100, 0), brightness=2)
