@@ -52,6 +52,8 @@ class FakeKeyboard(web.Keyboard):
         key_map = {slot: b"key" for slot in (*web.KEY_SLOTS.values(), 23)}
         return (
             patch.object(web, "discover_devices", side_effect=AssertionError("real keyboard")),
+            patch.object(web, "read_battery", return_value={"level": 80, "status": "charging"}),
+            patch.object(web.wireless, "read_battery", side_effect=ValueError("No battery reply")),
             patch.object(web, "read_config", read), patch.object(web.wireless, "read_config", read),
             patch.object(web, "read_colors", colors), patch.object(web, "read_key_map", return_value=key_map),
             patch.object(protocol, "read_config", read), patch.object(protocol, "read_key_map", return_value=key_map),
@@ -179,6 +181,14 @@ class WebTests(unittest.TestCase):
         self.assertIsNone(self.request("/api/lighting", {"brightness": 1})[1]["music"])
         self.assertEqual(child.returncode, 0)
         self.assertEqual(self.request("/api/frame")[1], {"frame": None})
+
+    def test_battery_is_shown_and_a_missing_reply_is_harmless(self):
+        self.start()
+        self.assertEqual(self.request("/api/state")[1]["battery"], {"level": 80, "status": "charging"})
+        self.assertEqual(self.request("/api/side", {"mode": 1})[1]["battery"]["level"], 80)
+        self.keyboard.link = "receiver"
+        status, state = self.request("/api/state")
+        self.assertEqual((status, state["battery"]), (200, None))
 
     def test_music_preview_never_touches_the_keyboard(self):
         self.start()

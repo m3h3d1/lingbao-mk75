@@ -4,7 +4,9 @@ import os
 import select
 import time
 
-READ, WRITE = 0x44, 0x04
+from protocol import battery
+
+READ, WRITE, BATTERY = 0x44, 0x04, 0x4A
 REPORT, SIZE, CHUNK, CONFIG_SIZE = 0x13, 20, 14, 128
 REPLY_SECONDS = 1.0
 
@@ -57,6 +59,15 @@ def read_config(device):
             return current
         previous = current
     raise ValueError("Wireless reads do not agree")
+
+
+def read_battery(device):
+    for _ in range(3):
+        _send(device.fileno(), message(BATTERY))
+        for data in _replies(device.fileno(), BATTERY):
+            if data[4] & 0x0F == 2 and not data[2] & 0x80:
+                return battery(data[5:7])
+    raise ValueError("No battery reply")
 
 
 def write_config(device, updated):

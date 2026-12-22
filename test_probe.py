@@ -399,6 +399,7 @@ class ProbeTests(unittest.TestCase):
             patch.object(Path, "open"),
             patch.object(probe.fcntl, "flock", side_effect=lambda *_: events.append("lock")),
             patch.object(probe, "read_config", side_effect=lambda _: events.append("hid") or bytes(128)),
+            patch.object(probe, "read_battery", side_effect=ValueError("No battery reply")),
             contextlib.redirect_stdout(io.StringIO()),
         ):
             self.assertEqual(probe.main(["--device", str(node), "--read-config"]), 0)

@@ -24,8 +24,8 @@ from music import MODES, NAMES, RECTS
 from probe import BLUETOOTH_NAME, EFFECT_NAMES, KEY_SLOTS, RECEIVER_NAME, discover_devices, select_device
 from protocol import (
     BRIGHTNESS_EFFECTS, COLOR_EFFECTS, COLOR_SLOTS, CUSTOM_EFFECT, EFFECT_COLORS, EFFECT_MODES, SIDE_FIELDS,
-    SIDE_MODES, SPEED_EFFECTS, apply_profile, read_colors, read_config, read_key_map, update_lighting,
-    update_side_light,
+    SIDE_MODES, SPEED_EFFECTS, apply_profile, read_battery, read_colors, read_config, read_key_map,
+    update_lighting, update_side_light,
 )
 
 PORT = 8075
@@ -76,6 +76,7 @@ class Keyboard:
         self.device = device
         self.lock = threading.Lock()
         self.last = None
+        self.battery = None
         self.music = None
         self.mode = None
         self.reader = None
@@ -100,6 +101,12 @@ class Keyboard:
     def read(self, device, link):
         return read_config(device) if link == "cable" else wireless.read_config(device)
 
+    def check_battery(self, device, link):
+        try:
+            self.battery = read_battery(device) if link == "cable" else wireless.read_battery(device)
+        except (OSError, ValueError):
+            self.battery = None
+
     def describe(self, device, link, config):
         effect = config[10]
         offset = 0x3A + 2 * (effect - 1)
@@ -109,6 +116,7 @@ class Keyboard:
             colors = {str(slot): bytes(table[slot]).hex() for slot in KEY_SLOTS.values()}
         self.last = {
             "link": link,
+            "battery": self.battery,
             "effect": effect,
             "brightness": config[offset] if effect in BRIGHTNESS_EFFECTS else None,
             "speed": config[offset + 1] >> 4 if effect in SPEED_EFFECTS else None,
@@ -128,7 +136,9 @@ class Keyboard:
                 self.stop_music()
                 notice = f"Music stopped. {self.output}".strip()
             with self.open() as (device, link):
-                return {**self.describe(device, link, self.read(device, link)), "notice": notice}
+                config = self.read(device, link)
+                self.check_battery(device, link)
+                return {**self.describe(device, link, config), "notice": notice}
 
     def change(self, action):
         with self.lock:

@@ -161,6 +161,10 @@ Taken from the settings serializer at `0x49b7b0`–`0x49b83e` and checked by cab
 
 The default sleep choices are built at `0x4119f0`: 30, 60, 90, 120, 180, 240, 300, 600, 900 and 1200 seconds. The Windows text says sleep applies in wireless mode only. The driver log names byte `0x16` Tap, so it is not a sleep switch as web-driver-mk75 issue 4 says. This serializer does not write byte `0x02`. The color order comes from other projects; the user checked it by eye on effect 12. Effects 3, 15, 16 and 17 have no color in the MK75 `KB.ini`.
 
+### Battery
+
+Feature report `06 87 02 00 01 00 02 00` returns two bytes: percent, then state (`01` on battery, `10` charging, `11` fully charged). The MK75 answered `64 11` over the cable. Other projects list `0x4a` as the wireless request, with the same two bytes; this and states other than `11` are not confirmed here.
+
 ### Music mode code
 
 These findings come from reading `OemDrv.exe`. All ten modes are ported in `music.py`. With the current frame format, mode 1 spread across the keyboard. Observations made with the earlier grouped format do not apply.

@@ -18,7 +18,7 @@ from music import MODES, NAMES, RATE, TICK, frame
 from protocol import (
     BRIGHTNESS_EFFECTS, COLOR_SLOTS, CUSTOM_EFFECT, EFFECT_COLORS, EFFECT_MODES, SIDE_COLORS, SIDE_MODES,
     SLEEP_SECONDS, SPEED_EFFECTS, apply_profile, backup, describe_device, describe_lighting, describe_side_light,
-    lighting_profile, read_colors, read_config, read_key_map, remap_key, restore_backup, set_color, update_device,
+    lighting_profile, read_battery, read_colors, read_config, read_key_map, remap_key, restore_backup, set_color, update_device,
     update_lighting, update_side_light, validate_backup, validate_profile,
 )
 
@@ -370,6 +370,12 @@ def main(argv=None):
                     args.show_frames,
                 )
                 return 0
+            elif args.read_config:
+                try:
+                    charge = wireless.read_battery(device) if cableless else read_battery(device)
+                    print(f"Battery: {charge['level']}%, {charge['status'] or 'charging state unknown'}")
+                except (OSError, ValueError) as error:
+                    print(f"Battery: unknown ({error})")
             elif profile is not None:
                 operation_name = "profile load"
                 config = apply_profile(device, config, profile)

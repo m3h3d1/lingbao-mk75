@@ -108,7 +108,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; m
       <button data-tab="keys">Key colors</button>
       <button data-tab="music">Music</button>
     </nav>
-    <div class="right"><div id="link">Looking for the keyboard</div><button id="theme"></button></div>
+    <div class="right"><div id="link">Looking for the keyboard</div><span class="hint" id="charging" hidden>Charging</span><button id="theme"></button></div>
   </header>
 
   <div id="stage">
@@ -470,7 +470,10 @@ async function loadPreview() {
 
 function draw() {
   const busy = !state;
-  $("#link").textContent = state ? LINKS[state.link] : "Not connected";
+  const battery = state?.battery;
+  $("#link").textContent = !state ? "Not connected" : LINKS[state.link] + (battery ? ` · ${battery.level}%` : "");
+  $("#link").title = battery ? `Battery ${battery.level}%${battery.status ? ", " + battery.status : ""}` : "";
+  $("#charging").hidden = battery?.status !== "charging";
   $("#link").classList.toggle("on", !!state);
   all("nav button").forEach((item) => item.toggleAttribute("aria-current", item.dataset.tab === tab));
   all("[data-panel]").forEach((item) => { item.hidden = item.dataset.panel !== tab; });
@@ -599,6 +602,7 @@ $("#theme").onclick = () => {
 nameTheme();
 addEventListener("focus", refresh);
 setInterval(() => { if (!document.hidden && (!state || state.music)) refresh(); }, 3000);
+setInterval(() => { if (!document.hidden && state?.link === "cable") refresh(); }, 60000);
 draw();
 refresh();
 requestAnimationFrame(animate);

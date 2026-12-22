@@ -40,6 +40,21 @@ def read_config(device):
     return config
 
 
+def battery(data):
+    level, status = data[:2]
+    if level > 100:
+        raise ValueError("Unexpected battery reply")
+    return {"level": level, "status": {0x01: "on battery", 0x10: "charging", 0x11: "fully charged"}.get(status)}
+
+
+def read_battery(device):
+    header = bytes.fromhex("06 87 02 00 01 00 02 00")
+    response, length = query_report(device, header)
+    if length < 10 or response[:8] != header:
+        raise ValueError(f"Unexpected battery reply ({length} bytes)")
+    return battery(response[8:10])
+
+
 def read_key_layer(device, layer):
     header = bytes((0x06, 0x83, layer, 0, 1, 0, 0, 2))
     response, length = query_report(device, header)

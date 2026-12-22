@@ -96,6 +96,10 @@ python3 probe.py --set-side-speed 2
 
 Colors are red, green, blue, yellow, purple, cyan and white. They apply to modes 3 and 4. Brightness and speed run from 0 to 4; brightness 0 is off. `--read-config` shows the stored side-light settings. A change made with an Fn shortcut does not appear there, so a later command that saves settings may replace it.
 
+## Battery
+
+`python3 probe.py --read-config` and the web page show the charge and whether the keyboard is charging. Reading it has been tried over the cable only.
+
 ## Sleep and debounce
 
 ```sh

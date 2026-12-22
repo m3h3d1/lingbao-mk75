@@ -31,6 +31,8 @@ class Keyboard:
                     if i not in self.lose:
                         self.device.send(wireless.message(command, 10, i, self.block[i * 14:i * 14 + 14]))
                 self.lose = set()
+            elif command == wireless.BATTERY:
+                self.device.send(wireless.message(command, 1, 0, bytes((64, 1))))
             elif self.confirm:
                 self.pieces[index] = data[5:5 + data[4]]
                 if len(self.pieces) == total:
@@ -57,6 +59,9 @@ class WirelessTests(unittest.TestCase):
         updated[86] = 1
         self.assertEqual(wireless.write_config(keyboard, updated), updated)
         self.assertEqual(keyboard.block, updated)
+
+    def test_battery(self):
+        self.assertEqual(wireless.read_battery(self.keyboard()), {"level": 64, "status": "on battery"})
 
     def test_unconfirmed_write_stops_at_the_first_piece(self):
         keyboard = self.keyboard(confirm=False)

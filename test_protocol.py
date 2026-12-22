@@ -393,3 +393,12 @@ class ProtocolTests(unittest.TestCase):
             report[-1] = 0
             with self.assertRaises(ValueError):
                 protocol.read_key_map(object())
+
+    def test_battery_reply_is_checked(self):
+        header = bytes.fromhex("0687020001000200")
+        for data, expected in ((b"\x64\x11", (100, "fully charged")), (b"\x32\x10", (50, "charging")), (b"\x32\x77", (50, None))):
+            with patch.object(protocol, "query_report", return_value=(header + data, 10)):
+                self.assertEqual(tuple(protocol.read_battery(None).values()), expected)
+        for reply in ((header + b"\xff\x01", 10), (bytes(10), 10), (header, 8)):
+            with patch.object(protocol, "query_report", return_value=reply), self.assertRaises(ValueError):
+                protocol.read_battery(None)
