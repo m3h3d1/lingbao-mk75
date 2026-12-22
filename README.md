@@ -38,6 +38,25 @@ python3 probe.py --device "$device" --set-speed 2
 
 These controls passed settings readback. Visible effects can differ from driver labels. Each operation locks the device through verification. If a write cannot be verified, read the current state before retrying.
 
+## Side lights
+
+```sh
+python3 probe.py --device "$device" --set-side-mode 3
+python3 probe.py --device "$device" --set-side-color blue
+python3 probe.py --device "$device" --set-side-brightness 4
+python3 probe.py --device "$device" --set-side-speed 2
+```
+
+| Mode | Look |
+| --- | --- |
+| 0 | Off |
+| 1 | Rainbow |
+| 2 | Changing colors |
+| 3 | Steady color |
+| 4 | Breathing |
+
+Colors are red, green, blue, yellow, purple, cyan and white. They apply to modes 3 and 4. Brightness and speed run from 0 to 4; brightness 0 is off. `--read-config` shows the stored side-light settings. A change made with an Fn shortcut does not appear there, so a later command that saves settings may replace it. Profiles do not include side lights.
+
 ## Profiles and a reversible USB check
 
 Save the active effect and its supported levels to a new file. For example, effect 15 could produce `{"version":1,"effect":15,"brightness":3,"speed":2}`. Effect 1 omits speed. Effects 4 and 7 omit both levels. Only a custom mode 21 profile includes saved colors, as a map from populated slot numbers to six-digit RGB values. Loading it requires the same keyboard matrix. Existing backup files are never overwritten. A profile does not save the levels of other effects.

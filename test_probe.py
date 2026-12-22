@@ -191,6 +191,23 @@ class ProbeTests(unittest.TestCase):
         self.assertTrue(gaps)
         self.assertGreaterEqual(min(gaps), probe.FRAME_GAP - 1e-9)
 
+    def test_side_options_require_a_device_and_pass_one_setting(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            probe.main(["--set-side-color", "blue"])
+        with tempfile.TemporaryDirectory() as directory:
+            node = Path(directory) / "hidraw1"
+            node.touch()
+            config = bytearray(128)
+            with (
+                patch.object(probe, "discover_devices", return_value=[(node, "MK75")]),
+                patch.object(probe, "read_config", return_value=config),
+                patch.object(probe, "update_side_light", return_value=config) as update,
+                contextlib.redirect_stdout(io.StringIO()) as output,
+            ):
+                self.assertEqual(probe.main(["--device", str(node), "--set-side-color", "blue"]), 0)
+            self.assertEqual(update.call_args.kwargs, {"mode": None, "color": 2, "brightness": None, "speed": None})
+            self.assertIn("Side lights:", output.getvalue())
+
     def test_invalid_profile_is_rejected_before_device_discovery(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bad.json"

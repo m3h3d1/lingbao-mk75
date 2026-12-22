@@ -79,6 +79,32 @@ class ProtocolTests(unittest.TestCase):
             )
             self.assertEqual(config[10], 7)
 
+    def test_side_light_changes_only_the_requested_byte(self):
+        config = bytearray(128)
+        config[0x12:0x16] = bytes((3, 7, 1, 2))
+        for offset, (name, value) in enumerate(
+            (("mode", 4), ("color", 6), ("brightness", 0), ("speed", 4)), start=0x12
+        ):
+            expected = config.copy()
+            expected[offset] = value
+            with patch.object(protocol, "_write_config", side_effect=lambda _, updated: updated) as write:
+                self.assertEqual(protocol.update_side_light(object(), config, **{name: value}), expected)
+                write.assert_called_once()
+
+    def test_side_light_refuses_bad_values_and_skips_identical_writes(self):
+        config = bytearray(128)
+        config[0x12:0x16] = bytes((3, 0, 1, 2))
+        unknown = config.copy()
+        unknown[0x14] = 9
+        with patch.object(protocol, "_write_config") as write:
+            self.assertIs(protocol.update_side_light(object(), config, mode=3), config)
+            for target, change in ((config, {"color": 7}), (config, {"speed": 5}), (unknown, {"mode": 1})):
+                with self.assertRaises(ValueError):
+                    protocol.update_side_light(object(), target, **change)
+            write.assert_not_called()
+        self.assertIn("mode 3 (steady), color red, brightness 1, speed 2", protocol.describe_side_light(config))
+        self.assertIn("unverified", protocol.describe_side_light(unknown))
+
     def test_unverified_config_write_suggests_reading_before_retry(self):
         config = bytearray(128)
         config[10] = 7

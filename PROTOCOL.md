@@ -117,9 +117,18 @@ The MK75 sets `ShowRtEffect=1`. The loader at `0x412017` enables the renderer at
 
 One Windows renderer branch at `0x48ebde` packs three color bytes, a key count and that many one-byte slot numbers. Another at `0x48ec5c` sends three zero bytes. The call at `0x48e8af` uses method `+0x40`, which resolves to variable-length command `0x08` at `0x49a360` in the wired device table. The model omits `MusicRGBIndex`, so the loader at `0x412992` falls back to `RGBIndex=0,1,2`. A reversible wired test sent the single-key frame `06 08 00 00 01 00 05 00` with a five-byte payload `RR 00 00 01 00` to slot 0. A generated tone made Esc pulse red and silence turned it off. The Linux `--music-pulse` command captures the default speaker monitor through `parec` and `pactl`. With Spotify playing, Esc lit red. Pausing playback turned it off and resuming lit it again. Ctrl+C sent a zero-intensity frame and restored the starting effect. The MK75 package contains four audio key-group assets: `audiobar.txt`, `flower.txt`, `happy.txt`, and `stream_h.txt`. The Windows renderer selects among them by internal state, but a complete mapping to all ten UI labels is not yet established. The other nine submodes are not implemented.
 
-The MK75 omits `ShowSideLED`, which defaults to 0 at `0x4121a7`. The serializer branch at `0x49b8ba` for other models references offsets `0x12–0x15`. Starting with side lights off, the user pressed Fn + Right Alt five times. The first four presses raised brightness step by step. The fifth turned the side lights off. Configuration reads across these steps were unchanged, including `02 03 02 02` at offsets `0x12–0x15`. The prior baseline before this cycle was `00 03 00 02`, so side brightness isn't tracked in this block.
+The MK75 omits `ShowSideLED` (default 0, `0x4121a7`), so the Windows app hides the side-light menu. The keyboard still uses the settings block fields written by `0x49b9e4`–`0x49ba19` for other models. The log call at `0x49ba3a` names them.
 
-With side lights on, Fn + Right Ctrl changed the visible side animation speed. During that check the main effect changed from 15 to 3, so it was restored to 15 afterward. The color shortcut started automatic side-color cycling. Fn + Right Shift changed the side-light mode. Later Fn + Right Alt presses visibly increased brightness, but a paired readback left the main configuration unchanged. The side shortcuts work on the keyboard itself. Their host command and state are not established, so software side-light writes are not exposed.
+| Offset | Field | Values |
+| --- | --- | --- |
+| `0x12` | mode | 0 off, 1 rainbow, 2 changing colors, 3 steady, 4 breathing |
+| `0x13` | color | 0 red, 1 green, 2 blue, 3 yellow, 4 purple, 5 cyan, 6 white; 7 turns the lights off |
+| `0x14` | brightness | 0 (off) to 4 |
+| `0x15` | speed | 0 (slow) to 4 |
+
+On the MK75, writing these with command `0x04` changed the side lights: all five modes, brightness 0, 2 and 4, speed 0 and 4, and color 7 were watched. [web-driver-mk75 issue 4](https://github.com/sazedur-siam/web-driver-mk75/issues/4) lists brightness and speed in the other order, which did not match.
+
+After Fn + Right Alt, readbacks at 0, 5, 15 and 30 seconds were unchanged. Whether a later settings write replaces an Fn change has not been confirmed.
 
 ### Music mode code
 
@@ -146,6 +155,6 @@ These findings come from reading `OemDrv.exe`. All ten modes are ported in `musi
 
 The supplied [MK75 user manual](../lingbao%20mk75%20manual.pdf) documents 16 built-in main-key RGB modes plus Off, selected by Fn + backslash. It describes driver-assisted music lighting with 10 selectable submodes and custom colors. It also says some dynamic modes may ignore color changes. These are user-facing claims and do not establish which Linux HID command implements them.
 
-The manual describes decorative side lighting separately. Fn + Right Alt changes brightness in a five-step cycle, and the user confirmed all five steps. Fn + Right Ctrl changes side-light speed, Fn + /? changes its color, and Fn + Right Shift changes its mode. Their device commands and reports remain unverified.
+The manual describes decorative side lighting separately. Fn + Right Alt changes brightness in a five-step cycle, and the user confirmed all five steps. Fn + Right Ctrl changes side-light speed, Fn + /? changes its color, and Fn + Right Shift changes its mode. The host-side settings are described under Music and side lighting.
 
 The manual lists 81 keys plus a knob. The wired key-map response has populated slots through 95, including gaps. Use numeric slots for keys without a verified name. The manual's built-in count (16 plus Off) also differs from the Windows driver list of 18 regular effects (including Self-define and Off) plus custom mode 21, so retain those as separate catalogs pending a hardware comparison.

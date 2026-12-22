@@ -204,6 +204,42 @@ def update_lighting(device, config, brightness, speed, effect=None):
     return _write_config(device, updated)
 
 
+SIDE_MODES = ("off", "rainbow", "color changing", "steady", "breathing")
+SIDE_COLORS = ("red", "green", "blue", "yellow", "purple", "cyan", "white")
+# name: (offset, highest value the keyboard may report)
+SIDE_FIELDS = {"mode": (0x12, 4), "color": (0x13, 7), "brightness": (0x14, 4), "speed": (0x15, 4)}
+
+
+def _side_values_known(config):
+    return all(config[offset] <= highest for offset, highest in SIDE_FIELDS.values())
+
+
+def update_side_light(device, config, mode=None, color=None, brightness=None, speed=None):
+    if not _side_values_known(config):
+        raise ValueError("Side-light settings have unexpected values")
+    updated = bytearray(config)
+    for name, value in (("mode", mode), ("color", color), ("brightness", brightness), ("speed", speed)):
+        if value is None:
+            continue
+        offset, highest = SIDE_FIELDS[name]
+        if name == "color":
+            highest = len(SIDE_COLORS) - 1  # 7 turns the lights off
+        if type(value) is not int or not 0 <= value <= highest:
+            raise ValueError(f"Side-light {name} must be between 0 and {highest}")
+        updated[offset] = value
+    if updated == config:
+        return config
+    return _write_config(device, updated)
+
+
+def describe_side_light(config):
+    if not _side_values_known(config):
+        return "Side lights: layout unverified"
+    mode, color, brightness, speed = (config[offset] for offset, _ in SIDE_FIELDS.values())
+    name = SIDE_COLORS[color] if color < len(SIDE_COLORS) else color
+    return f"Side lights: mode {mode} ({SIDE_MODES[mode]}), color {name}, brightness {brightness}, speed {speed}"
+
+
 def _write_config(device, updated):
     request = bytearray(520)
     request[:136] = b"\x06\x04" + CONFIG_HEADER + updated

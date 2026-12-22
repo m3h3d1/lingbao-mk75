@@ -14,9 +14,9 @@ from pathlib import Path
 
 from music import MODES, NAMES, RATE, TICK, frame
 from protocol import (
-    BRIGHTNESS_EFFECTS, COLOR_SLOTS, EFFECT_MODES, SPEED_EFFECTS, apply_profile, describe_lighting,
-    lighting_profile, read_colors, read_config, read_key_map, set_color,
-    update_lighting, validate_profile,
+    BRIGHTNESS_EFFECTS, COLOR_SLOTS, EFFECT_MODES, SIDE_COLORS, SIDE_MODES, SPEED_EFFECTS, apply_profile,
+    describe_lighting, describe_side_light, lighting_profile, read_colors, read_config, read_key_map, set_color,
+    update_lighting, update_side_light, validate_profile,
 )
 
 FRAME_GAP = 0.05
@@ -195,6 +195,11 @@ def main(argv=None):
                            metavar="N",
                            help="Windows music mode 1-10 until Ctrl-C: "
                            + ", ".join(f"{i} {name}" for i, name in enumerate(NAMES, 1)))
+    operation.add_argument("--set-side-mode", type=int, choices=range(len(SIDE_MODES)), metavar="0–4",
+                           help="side lights: " + ", ".join(f"{i} {name}" for i, name in enumerate(SIDE_MODES)))
+    operation.add_argument("--set-side-color", choices=SIDE_COLORS, help="side color for steady and breathing")
+    operation.add_argument("--set-side-brightness", type=int, choices=range(5), metavar="0–4")
+    operation.add_argument("--set-side-speed", type=int, choices=range(5), metavar="0–4")
     parser.add_argument("--device", type=Path, help="wired HID device path, required for writes")
     args = parser.parse_args(argv)
 
@@ -208,7 +213,14 @@ def main(argv=None):
             print(f"{effect:2}  {EFFECT_NAMES[effect]}  ({', '.join(controls) if controls else 'no level controls'})")
         return 0
 
-    writes = args.music_pulse or args.music_mode or any(value is not None for value in (
+    side = {
+        "mode": args.set_side_mode,
+        "color": None if args.set_side_color is None else SIDE_COLORS.index(args.set_side_color),
+        "brightness": args.set_side_brightness,
+        "speed": args.set_side_speed,
+    }
+    side_write = any(value is not None for value in side.values())
+    writes = side_write or args.music_pulse or args.music_mode or any(value is not None for value in (
         args.set_color, args.set_brightness, args.set_speed, args.set_effect, args.load_profile,
     ))
     if writes and args.device is None:
@@ -291,6 +303,9 @@ def main(argv=None):
             elif profile is not None:
                 operation_name = "profile load"
                 config = apply_profile(device, config, profile)
+            elif side_write:
+                operation_name = "side-light update"
+                config = update_side_light(device, config, **side)
             elif writes:
                 operation_name = "lighting update"
                 config = update_lighting(device, config, args.set_brightness, args.set_speed, args.set_effect)
@@ -299,6 +314,7 @@ def main(argv=None):
         return 1
     print(f"Configuration: {config.hex(' ')}")
     print(describe_lighting(config))
+    print(describe_side_light(config))
     return 0
 
 
