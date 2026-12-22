@@ -13,6 +13,7 @@ EFFECT_MODES[CUSTOM_EFFECT] = 1
 COLOR_SLOTS = 126
 BRIGHTNESS_EFFECTS = tuple(effect for effect in EFFECT_MODES if effect not in (4, 7, CUSTOM_EFFECT))
 SPEED_EFFECTS = BRIGHTNESS_EFFECTS[1:]
+COLOR_EFFECTS = tuple(effect for effect in BRIGHTNESS_EFFECTS if effect not in (3, 15, 16, 17))
 
 
 def query_report(device, header):
@@ -193,7 +194,7 @@ def _apply_effect(device, config, profile):
         raise
 
 
-def update_lighting(device, config, brightness, speed, effect=None, write=None):
+def update_lighting(device, config, brightness, speed, effect=None, write=None, color=None):
     active = _active_effect(config)
     target = active if effect is None else effect
     if type(target) is not int or target not in EFFECT_MODES:
@@ -215,6 +216,12 @@ def update_lighting(device, config, brightness, speed, effect=None, write=None):
         if type(speed) is not int or not 0 <= speed <= 4 or config[offset + 1] >> 4 > 4:
             raise ValueError("Speed is outside the MK75 range")
         updated[offset + 1] = (speed << 4) | (config[offset + 1] & 0x0F)
+    if color is not None:
+        if target not in COLOR_EFFECTS:
+            raise ValueError(f"Effect {target} has no color setting")
+        if type(color) is not int or not 0 <= color < len(EFFECT_COLORS) or config[offset + 1] & 0x0F > 7:
+            raise ValueError("Color is outside the MK75 range")
+        updated[offset + 1] = (updated[offset + 1] & 0xF0) | color
     if updated == config:
         return config
     return (write or _write_config)(device, updated)
@@ -222,6 +229,9 @@ def update_lighting(device, config, brightness, speed, effect=None, write=None):
 
 SIDE_MODES = ("off", "rainbow", "color changing", "steady", "breathing")
 SIDE_COLORS = ("red", "green", "blue", "yellow", "purple", "cyan", "white")
+EFFECT_COLORS = (*SIDE_COLORS, "rainbow")
+SLEEP_SECONDS = (0, 30, 60, 90, 120, 180, 240, 300, 600, 900, 1200)
+DEBOUNCE, SLEEP = 0x03, 0x18
 # name: (offset, highest value the keyboard may report)
 SIDE_FIELDS = {"mode": (0x12, 4), "color": (0x13, 7), "brightness": (0x14, 4), "speed": (0x15, 4)}
 
@@ -256,6 +266,34 @@ def describe_side_light(config):
     return f"Side lights: mode {mode} ({SIDE_MODES[mode]}), color {name}, brightness {brightness}, speed {speed}"
 
 
+def _device_values_known(config):
+    return config[DEBOUNCE] <= 4 and config[SLEEP] * 30 in SLEEP_SECONDS
+
+
+def update_device(device, config, sleep=None, debounce=None, write=None):
+    if not _device_values_known(config):
+        raise ValueError("Sleep or debounce settings have unexpected values")
+    updated = bytearray(config)
+    if sleep is not None:
+        if sleep not in SLEEP_SECONDS:
+            raise ValueError("Unsupported sleep time")
+        updated[SLEEP] = sleep // 30
+    if debounce is not None:
+        if type(debounce) is not int or not 1 <= debounce <= 5:
+            raise ValueError("Debounce must be between 1 and 5")
+        updated[DEBOUNCE] = debounce - 1
+    if updated == config:
+        return config
+    return (write or _write_config)(device, updated)
+
+
+def describe_device(config):
+    if not _device_values_known(config):
+        return "Sleep and debounce: layout unverified"
+    sleep = f"after {config[SLEEP] * 30} seconds" if config[SLEEP] else "never"
+    return f"Wireless sleep: {sleep}, debounce level {config[DEBOUNCE] + 1}"
+
+
 def _write_config(device, updated):
     request = bytearray(520)
     request[:136] = b"\x06\x04" + CONFIG_HEADER + updated
@@ -274,5 +312,8 @@ def describe_lighting(config):
         description = f"Effect {effect}: {label} {config[offset]} (offset 0x{offset:02x})"
         if verified and effect in SPEED_EFFECTS:
             description += f", speed {config[offset + 1] >> 4}"
+        color = config[offset + 1] & 0x0F
+        if verified and effect in COLOR_EFFECTS and color < len(EFFECT_COLORS):
+            description += f", color {EFFECT_COLORS[color]}"
         return description
     return f"Effect {effect}: brightness layout unverified"

@@ -4,15 +4,7 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 
 ## Missing features
 
-### 1. Small: same settings block we already write
-
-| Feature | What it does | What is known |
-| --- | --- | --- |
-| Effect color | One of 7 colors or rainbow for a built-in effect | Low half of each effect's speed byte: 0 red, 1 green, 2 blue, 3 yellow, 4 purple, 5 cyan, 6 white, 7 rainbow [1] |
-| Sleep timer | Time before the keyboard sleeps | Byte `0x16` turns it on, byte `0x18` is seconds / 30 [1] |
-| Debounce | How fast key presses register. Too low can cause double presses | Bytes `0x02` and `0x03`, 0–3 for 1–4 ms [1] |
-
-### 2. Medium
+### 1. Medium
 
 | Feature | What it does | What is known |
 | --- | --- | --- |
@@ -23,14 +15,14 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 | Battery level | Shows the charge | One MK75 project supports it [5]. The Windows profile hides it (`ShowPower=0`) |
 | Win key lock, knob mode | Small device settings | Listed for the F75 [2]. Not checked on the MK75 |
 
-### 3. Risky: a mistake can affect typing
+### 2. Risky: a mistake can affect typing
 
 | Feature | What it does | What is known |
 | --- | --- | --- |
 | Key remapping | Changes, swaps or disables keys, including the Fn layer | We can read the key map (`0x83`). Writing is `0x03` [1] |
 | Macros | Stores key sequences on the keyboard | Write `0x05` [1]. An MK75 developer first held this back as unverified [1], but now lists it as supported [5] |
 
-### 4. Optional
+### 3. Optional
 
 - Custom animations and typing effects
 - Graphical app and tray icon
@@ -45,6 +37,7 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 
 ## Still to check by eye
 
+- Whether the sleep time is followed, and whether one set over the cable applies to wireless
 - Music modes 2–10, one by one
 - Music color, brightness and gentle options
 - Typing during a music mode and right after Ctrl+C
@@ -53,11 +46,10 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 
 ## Suggested order
 
-1. Effect color, sleep timer and debounce
-2. udev rule and automatic device choice
-3. Full backup and restore
-4. Key remapping
-5. Macros
+1. udev rule and automatic device choice
+2. Full backup and restore
+3. Key remapping
+4. Macros
 
 ## Safety rules
 

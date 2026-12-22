@@ -98,6 +98,37 @@ class ProtocolTests(unittest.TestCase):
         config[0x13] = 7
         self.assertNotIn("side", protocol.lighting_profile(config))
 
+    def test_effect_color_sleep_and_debounce_change_only_their_own_bits(self):
+        config = bytearray(128)
+        config[10], config[0x03], config[0x18], config[0x4F], config[0x51] = 12, 2, 2, 0x47, 0x33
+        with patch.object(protocol, "_write_config", side_effect=lambda _, updated: updated) as write:
+            for result, offset, value in (
+                (lambda: protocol.update_lighting(None, config, None, None, color=0), 0x51, 0x30),
+                (lambda: protocol.update_lighting(None, config, None, 1, color=7), 0x51, 0x17),
+                (lambda: protocol.update_device(None, config, sleep=0), 0x18, 0),
+                (lambda: protocol.update_device(None, config, sleep=1200), 0x18, 40),
+                (lambda: protocol.update_device(None, config, debounce=5), 0x03, 4),
+            ):
+                expected = config.copy()
+                expected[offset] = value
+                self.assertEqual(result(), expected)
+            write.reset_mock()
+            self.assertIs(protocol.update_device(None, config, sleep=60, debounce=3), config)
+            unknown = config.copy()
+            unknown[0x18] = 5
+            for call in (
+                lambda: protocol.update_lighting(None, config, None, None, 15, color=1),
+                lambda: protocol.update_lighting(None, config, None, None, color=8),
+                lambda: protocol.update_device(None, config, sleep=45),
+                lambda: protocol.update_device(None, config, debounce=0),
+                lambda: protocol.update_device(None, unknown, debounce=1),
+            ):
+                with self.assertRaises(ValueError):
+                    call()
+            write.assert_not_called()
+        self.assertIn("color yellow", protocol.describe_lighting(config))
+        self.assertEqual(protocol.describe_device(config), "Wireless sleep: after 60 seconds, debounce level 3")
+
     def test_side_light_changes_only_the_requested_byte(self):
         config = bytearray(128)
         config[0x12:0x16] = bytes((3, 7, 1, 2))

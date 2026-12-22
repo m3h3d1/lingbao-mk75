@@ -28,6 +28,7 @@ The following commands change stored settings. To take a backup first, see [Prof
 python3 probe.py --device "$device" --set-effect 15
 python3 probe.py --device "$device" --set-brightness 3
 python3 probe.py --device "$device" --set-speed 2
+python3 probe.py --device "$device" --set-effect-color cyan
 ```
 
 | Control | Effects verified by USB readback |
@@ -35,6 +36,9 @@ python3 probe.py --device "$device" --set-speed 2
 | Selecting an effect | 1–18, 21 |
 | Brightness, levels 0–4 | 1–3, 5–6, 8–18 |
 | Speed, levels 0–4 | 2–3, 5–6, 8–18 |
+| Color | 12 (allowed on 1–2, 5–6, 8–14, 18) |
+
+Effect colors are red, green, blue, yellow, purple, cyan, white and rainbow. Saved profiles do not include the effect color.
 
 These controls passed settings readback. Visible effects can differ from driver labels. Each operation locks the device through verification. If a write cannot be verified, read the current state before retrying.
 
@@ -49,7 +53,7 @@ python3 probe.py --device "$device" --set-brightness 3
 python3 probe.py --device "$device" --set-speed 2
 ```
 
-These and the [side light](#side-lights) commands are all that work without the cable. Bluetooth can take several seconds because replies often get lost. If there is no reply, press a key on the keyboard to wake it and retry. Custom colors (effect 21) cannot be selected through the receiver.
+These, `--set-effect-color`, the [side light](#side-lights) commands and [sleep and debounce](#sleep-and-debounce) are all that work without the cable. Effect color, sleep and debounce have only been tested over the cable. Bluetooth can take several seconds because replies often get lost. If there is no reply, press a key on the keyboard to wake it and retry. Custom colors (effect 21) cannot be selected through the receiver.
 
 ## Side lights
 
@@ -70,7 +74,18 @@ python3 probe.py --device "$device" --set-side-speed 2
 | 3 | Steady color |
 | 4 | Breathing |
 
-Colors are red, green, blue, yellow, purple, cyan and white. They apply to modes 3 and 4. Brightness and speed run from 0 to 4; brightness 0 is off. `--read-config` shows the stored side-light settings. A change made with an Fn shortcut does not appear there, so a later command that saves settings may replace it. Profiles do not include side lights.
+Colors are red, green, blue, yellow, purple, cyan and white. They apply to modes 3 and 4. Brightness and speed run from 0 to 4; brightness 0 is off. `--read-config` shows the stored side-light settings. A change made with an Fn shortcut does not appear there, so a later command that saves settings may replace it.
+
+## Sleep and debounce
+
+```sh
+python3 probe.py --device "$device" --set-sleep 300
+python3 probe.py --device "$device" --set-debounce 3
+```
+
+`--set-sleep` is the idle time in seconds before the keyboard sleeps when wireless: 0 (never), 30, 60, 90, 120, 180, 240, 300, 600, 900 or 1200. Never sleeping drains the battery faster. It is not yet known whether a time set over the cable also applies over Bluetooth and the receiver.
+
+`--set-debounce` runs from 1 to 5. Lower levels react faster but can cause double presses. Raise it if keys repeat.
 
 ## Profiles and a reversible USB check
 

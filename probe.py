@@ -16,9 +16,9 @@ from pathlib import Path
 import wireless
 from music import MODES, NAMES, RATE, TICK, frame
 from protocol import (
-    BRIGHTNESS_EFFECTS, COLOR_SLOTS, CUSTOM_EFFECT, EFFECT_MODES, SIDE_COLORS, SIDE_MODES, SPEED_EFFECTS, apply_profile,
-    describe_lighting, describe_side_light, lighting_profile, read_colors, read_config, read_key_map, set_color,
-    update_lighting, update_side_light, validate_profile,
+    BRIGHTNESS_EFFECTS, COLOR_SLOTS, CUSTOM_EFFECT, EFFECT_COLORS, EFFECT_MODES, SIDE_COLORS, SIDE_MODES,
+    SLEEP_SECONDS, SPEED_EFFECTS, apply_profile, describe_device, describe_lighting, describe_side_light, lighting_profile, read_colors, read_config, read_key_map, set_color,
+    update_device, update_lighting, update_side_light, validate_profile,
 )
 
 FRAME_GAP = 0.05
@@ -194,6 +194,11 @@ def main(argv=None):
     operation.add_argument("--set-brightness", type=int, choices=range(5), metavar="0–4")
     operation.add_argument("--set-speed", type=int, choices=range(5), metavar="0–4")
     operation.add_argument("--set-effect", type=int, choices=EFFECT_MODES)
+    operation.add_argument("--set-effect-color", choices=EFFECT_COLORS, help="color of the active effect")
+    operation.add_argument("--set-sleep", type=int, choices=SLEEP_SECONDS,
+                           help="seconds idle before sleep when wireless, 0 for never")
+    operation.add_argument("--set-debounce", type=int, choices=range(1, 6), metavar="1–5",
+                           help="lower reacts faster but can cause double presses")
     operation.add_argument("--save-profile", type=Path, metavar="FILE", help="save the active effect and levels to a new JSON file")
     operation.add_argument("--load-profile", type=Path, metavar="FILE", help="apply a saved lighting profile")
     operation.add_argument("--music-pulse", action="store_true", help="pulse Esc from host audio until Ctrl-C")
@@ -230,7 +235,9 @@ def main(argv=None):
         "speed": args.set_side_speed,
     }
     side_write = any(value is not None for value in side.values())
-    writes = side_write or args.music_pulse or args.music_mode or any(value is not None for value in (
+    device_write = args.set_sleep is not None or args.set_debounce is not None
+    effect_color = None if args.set_effect_color is None else EFFECT_COLORS.index(args.set_effect_color)
+    writes = side_write or device_write or effect_color is not None or args.music_pulse or args.music_mode or any(value is not None for value in (
         args.set_color, args.set_brightness, args.set_speed, args.set_effect, args.load_profile,
     ))
     if writes and args.device is None:
@@ -280,10 +287,10 @@ def main(argv=None):
 
     receiver = (node, RECEIVER_NAME) in matches
     cableless = receiver or (node, BLUETOOTH_NAME) in matches
-    if cableless and not (args.read_config or side_write or any(
+    if cableless and not (args.read_config or side_write or device_write or effect_color is not None or any(
         value is not None for value in (args.set_effect, args.set_brightness, args.set_speed)
     )):
-        print("Without the cable only --read-config, main effect, brightness, speed and side lights work. "
+        print("Without the cable only --read-config, main lighting, side lights, sleep and debounce work. "
               "Connect the USB cable for this.")
         return 1
     if receiver and args.set_effect == CUSTOM_EFFECT:
@@ -337,11 +344,16 @@ def main(argv=None):
             elif side_write:
                 operation_name = "side-light update"
                 config = update_side_light(device, config, **side, write=wireless.write_config if cableless else None)
+            elif device_write:
+                operation_name = "sleep or debounce update"
+                config = update_device(
+                    device, config, args.set_sleep, args.set_debounce, wireless.write_config if cableless else None
+                )
             elif writes:
                 operation_name = "lighting update"
                 config = update_lighting(
                     device, config, args.set_brightness, args.set_speed, args.set_effect,
-                    wireless.write_config if cableless else None,
+                    wireless.write_config if cableless else None, effect_color,
                 )
     except (OSError, ValueError) as error:
         print(f"{node}: {operation_name} failed: {error}")
@@ -349,6 +361,7 @@ def main(argv=None):
     print(f"Configuration: {config.hex(' ')}")
     print(describe_lighting(config))
     print(describe_side_light(config))
+    print(describe_device(config))
     return 0
 
 

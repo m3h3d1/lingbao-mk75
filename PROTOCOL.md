@@ -138,6 +138,19 @@ On the MK75, writing these with command `0x04` changed the side lights: all five
 
 After Fn + Right Alt, readbacks at 0, 5, 15 and 30 seconds were unchanged. Whether a later settings write replaces an Fn change has not been confirmed.
 
+### Effect color, sleep and debounce
+
+Taken from the settings serializer at `0x49b7b0`–`0x49b83e` and checked by cable readback.
+
+| Setting | Offset | Values |
+| --- | --- | --- |
+| Effect color | Low half of the effect's speed byte | 0 red, 1 green, 2 blue, 3 yellow, 4 purple, 5 cyan, 6 white, 7 rainbow |
+| Debounce | `0x03` | 0–4, shown as 1–5 by the Windows app (`0x4632cf` adds one) |
+| Tap | `0x16` | Not used by this utility |
+| Sleep | `0x18` | Seconds / 30, 0 for never |
+
+The default sleep choices are built at `0x4119f0`: 30, 60, 90, 120, 180, 240, 300, 600, 900 and 1200 seconds. The Windows text says sleep applies in wireless mode only. The driver log names byte `0x16` Tap, so it is not a sleep switch as web-driver-mk75 issue 4 says. This serializer does not write byte `0x02`. The color order comes from other projects; the user checked it by eye on effect 12. Effects 3, 15, 16 and 17 have no color in the MK75 `KB.ini`.
+
 ### Music mode code
 
 These findings come from reading `OemDrv.exe`. All ten modes are ported in `music.py`. With the current frame format, mode 1 spread across the keyboard. Observations made with the earlier grouped format do not apply.

@@ -229,7 +229,7 @@ class ProbeTests(unittest.TestCase):
                     self.assertIn("Connect the USB cable", output.getvalue())
                     update.assert_not_called()
                     self.assertEqual(probe.main(["--device", str(node), "--set-brightness", "3"]), 0)
-                self.assertEqual(update.call_args.args[1:], (config, 3, None, None, probe.wireless.write_config))
+                self.assertEqual(update.call_args.args[1:], (config, 3, None, None, probe.wireless.write_config, None))
                 with (
                     patch.object(probe, "discover_devices", return_value=[(node, name)]),
                     patch.object(probe.wireless, "read_config", return_value=config),
@@ -245,6 +245,29 @@ class ProbeTests(unittest.TestCase):
                     ):
                         self.assertEqual(probe.main(["--device", str(node), "--set-effect", "21"]), 1)
                     self.assertIn("through the receiver", output.getvalue())
+
+    def test_color_sleep_and_debounce_reach_the_right_update(self):
+        with tempfile.TemporaryDirectory() as directory:
+            node = Path(directory) / "hidraw1"
+            node.touch()
+            config = bytearray(128)
+            for name, write in (("MK75", None), (probe.BLUETOOTH_NAME, probe.wireless.write_config)):
+                with (
+                    self.subTest(name),
+                    patch.object(probe, "discover_devices", return_value=[(node, name)]),
+                    patch.object(probe, "read_config", return_value=config),
+                    patch.object(probe.wireless, "read_config", return_value=config),
+                    patch.object(probe, "update_lighting", return_value=config) as lighting,
+                    patch.object(probe, "update_device", return_value=config) as device,
+                    contextlib.redirect_stdout(io.StringIO()),
+                ):
+                    base = ["--device", str(node)]
+                    self.assertEqual(probe.main([*base, "--set-effect-color", "red"]), 0)
+                    self.assertEqual(lighting.call_args.args[1:], (config, None, None, None, write, 0))
+                    self.assertEqual(probe.main([*base, "--set-sleep", "0"]), 0)
+                    self.assertEqual(device.call_args.args[1:], (config, 0, None, write))
+                    self.assertEqual(probe.main([*base, "--set-debounce", "5"]), 0)
+                    self.assertEqual(device.call_args.args[1:], (config, None, 5, write))
 
     def test_music_settings_are_checked_before_discovery(self):
         with patch.object(probe, "discover_devices") as discover, contextlib.redirect_stderr(io.StringIO()):
