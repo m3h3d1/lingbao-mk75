@@ -90,7 +90,7 @@ The wired profile test saved effect 7, loaded effect 15 with brightness 3 and sp
 
 The wired reply to `06 86 00 00 01 00 80 01` contains 384 bytes after its header. A 378-byte read returned the same prefix. Earlier Linux code split the 384 bytes into three 128-byte planes. A write under effect 4 read back as green slot 0 under that interpretation, but Esc continued showing the same effect as its neighbors. In custom mode a different key appeared green. The corrected layout places green slot 0 at offset 126, so the earlier write at offset 128 actually addressed slot 2.
 
-The Windows matrix matches USB slot records at 0 (Esc), 9 (A), 12 (F1), 14 (W), 15 (S), 21 (D), 35 (Space), 81 (Enter), 83 (Left Arrow), 88 (Up Arrow), 89 (Down Arrow), and 95 (Right Arrow). The tested device has 91 populated records through slot 95. Custom mode visually confirmed Esc, A, F1, Space, Enter, WASD, and all four arrow keys. The tests used separate colors, and the original profile and full palette were restored and verified each time.
+The Windows matrix matches USB slot records at 0 (Esc), 9 (A), 12 (F1), 14 (W), 15 (S), 21 (D), 35 (Space), 81 (Enter), 83 (Left Arrow), 88 (Up Arrow), 89 (Down Arrow), and 95 (Right Arrow). The tested device has 91 populated records through slot 95. All 74 CLI key names were cross-checked against the MK75 profile's virtual-key and slot fields. Custom mode visually confirmed Esc, A, F1, Space, Enter, WASD, and all four arrow keys. The tests used separate colors, and the original profile and full palette were restored and verified each time.
 
 ### Custom-color apply path
 
