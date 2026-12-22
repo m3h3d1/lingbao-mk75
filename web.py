@@ -4,6 +4,7 @@
 import argparse
 import contextlib
 import fcntl
+import functools
 import hmac
 import json
 import re
@@ -17,6 +18,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import debug
 import wireless
 from music import MODES, NAMES, RECTS
 from probe import BLUETOOTH_NAME, EFFECT_NAMES, KEY_SLOTS, RECEIVER_NAME, discover_devices, select_device
@@ -29,7 +31,6 @@ from protocol import (
 PORT = 8075
 HERE = Path(__file__).resolve().parent
 LINKS = {BLUETOOTH_NAME: "bluetooth", RECEIVER_NAME: "receiver"}
-
 
 PAGE_DATA = {
     "effects": [
@@ -50,6 +51,26 @@ def only(data, *names):
     return data
 
 
+def music_options(data):
+    only(data, "mode", "color", "brightness", "gentle")
+    mode, color = data.get("mode"), data.get("color")
+    brightness, gentle = data.get("brightness", 4), data.get("gentle", False)
+    if type(mode) is not int or mode not in MODES or type(brightness) is not int or not 1 <= brightness <= 4:
+        raise ValueError("Expected music mode 1-10 and brightness 1-4")
+    if type(gentle) is not bool or color is not None and not (
+        isinstance(color, str) and re.fullmatch(r"[0-9a-fA-F]{6}", color)
+    ):
+        raise ValueError("Expected a six-digit color and gentle on or off")
+    return mode, color, brightness, gentle
+
+
+@functools.lru_cache
+def music_preview(mode, color, brightness, gentle):
+    """Frames 60 ms apart of a music mode reacting to a test sound."""
+    frames = debug.run(mode, debug.test_tone(4), color and tuple(bytes.fromhex(color)), brightness, gentle)
+    return {"frames": [frame.hex() for frame in frames[::3]]}
+
+
 class Keyboard:
     def __init__(self, device=None):
         self.device = device
@@ -57,6 +78,9 @@ class Keyboard:
         self.last = None
         self.music = None
         self.mode = None
+        self.reader = None
+        self.frame = None
+        self.output = ""
 
     @contextlib.contextmanager
     def open(self):
@@ -101,9 +125,8 @@ class Keyboard:
                 return {**self.last, "music": self.mode}
             notice = None
             if self.music:
-                output = self.music.communicate()[0].strip().splitlines()
-                notice = f"Music stopped. {output[-1] if output else ''}".strip()
-                self.music = None
+                self.stop_music()
+                notice = f"Music stopped. {self.output}".strip()
             with self.open() as (device, link):
                 return {**self.describe(device, link, self.read(device, link)), "notice": notice}
 
@@ -146,17 +169,9 @@ class Keyboard:
         return self.change(action)
 
     def set_music(self, data):
-        only(data, "mode", "color", "brightness", "gentle")
-        mode, color = data.get("mode"), data.get("color")
-        brightness, gentle = data.get("brightness", 4), data.get("gentle", False)
-        if mode is None:
+        if data == {"mode": None}:
             return self.change(lambda device, link, config, write: config)
-        if type(mode) is not int or mode not in MODES or type(brightness) is not int or not 1 <= brightness <= 4:
-            raise ValueError("Expected music mode 1-10 and brightness 1-4")
-        if type(gentle) is not bool or color is not None and not (
-            isinstance(color, str) and re.fullmatch(r"[0-9a-fA-F]{6}", color)
-        ):
-            raise ValueError("Expected a six-digit color and gentle on or off")
+        mode, color, brightness, gentle = music_options(data)
         with self.lock:
             self.stop_music()
             with self.open() as (device, link):
@@ -165,7 +180,7 @@ class Keyboard:
                 self.describe(device, link, self.read(device, link))
                 node = device.name
             command = [sys.executable, str(HERE / "probe.py"), "--device", str(node), "--music-mode", str(mode),
-                       "--music-brightness", str(brightness)]
+                       "--music-brightness", str(brightness), "--show-frames"]
             if color:
                 command += ["--music-color", color]
             if gentle:
@@ -174,18 +189,29 @@ class Keyboard:
             self.music = subprocess.Popen(
                 command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True
             )
-            self.mode = mode
+            self.mode, self.frame, self.output = mode, None, ""
+            self.reader = threading.Thread(target=self.follow, args=(self.music.stdout,), daemon=True)
+            self.reader.start()
             return {**self.last, "music": mode}
+
+    def follow(self, output):
+        with output:
+            for line in output:
+                if line.startswith("frame "):
+                    self.frame = line.split()[1]
+                elif line.strip():
+                    self.output = line.strip()
 
     def stop_music(self):
         if self.music:
             if self.music.poll() is None:
                 self.music.send_signal(signal.SIGINT)
             try:
-                self.music.communicate(timeout=10)
+                self.music.wait(timeout=10)
             except subprocess.TimeoutExpired:
                 raise ValueError("Music did not stop") from None
-            self.music = None
+            self.reader.join()
+            self.music = self.frame = None
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -235,6 +261,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, (HERE / "web.html").read_text(encoding="utf-8").replace("/*DATA*/null", data), "text/html")
         elif self.path == "/api/state":
             self.answer(self.server.keyboard.state)
+        elif self.path == "/api/frame":
+            self.reply(200, {"frame": self.server.keyboard.frame})
         else:
             self.reply(404, {"error": "Not found"})
 
@@ -245,6 +273,7 @@ class Handler(BaseHTTPRequestHandler):
         action = {
             "/api/lighting": keyboard.set_lighting, "/api/side": keyboard.set_side,
             "/api/colors": keyboard.set_colors, "/api/music": keyboard.set_music,
+            "/api/preview": lambda data: music_preview(*music_options(data)),
         }.get(self.path)
         if action is None:
             self.reply(404, {"error": "Not found"})

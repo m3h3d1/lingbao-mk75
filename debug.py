@@ -40,9 +40,10 @@ def live_audio(seconds):
         process.wait()
 
 
-def run(number, samples):
+def run(number, samples, *style):
     """Return what the keyboard shows after each 20 ms tick, with the same send limit as probe.py."""
     mode = music.MODES[number](KEY_SLOTS, random.Random(1))
+    mode.style(*style)
     frames, current, pending, waited = [], bytes(378), None, FRAME_GAP
     for start in range(0, len(samples) - music.TICK + 1, music.TICK):
         pending = mode.tick(samples[start:start + music.TICK]) or pending

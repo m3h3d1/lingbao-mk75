@@ -58,6 +58,8 @@ python3 web.py
 
 This opens `http://127.0.0.1:8075` with effects, side lights, key colors and music modes. Press Ctrl+C in the terminal to stop it; music stops too and your effect comes back. It needs nothing beyond Python and works offline in any modern browser. Only this computer can open the page.
 
+The keyboard picture imitates the current effect. In a music mode it shows the lights actually being sent, and before you start one it plays a test sound through the same code.
+
 Key colors and music need the cable. With several connections plugged in, add `--device /dev/hidrawN`. Remapping, sleep, debounce, profiles and backups are only on the command line.
 
 ## Without the cable

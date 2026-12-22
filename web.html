@@ -3,100 +3,139 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light dark">
 <title>MK75</title>
 <link rel="icon" href="data:,">
+<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";</script>
 <style>
 :root {
-  --page: #f5f6f5; --panel: #ffffff; --line: #dfe3e0; --text: #17201c; --soft: #5b6761;
-  --accent: #0b7a63; --on-accent: #ffffff; --case: #e4e8e5; --key: #fbfcfb; --bad: #b3261e;
+  color-scheme: light;
+  --page: #f2f1ee; --panel: #fbfaf8; --line: #dedbd4; --text: #383c3f; --soft: #666b6e; --chip: #f0eeea;
+  --accent: #47756e; --chosen: #d9e5e0; --on-chosen: #2c544e; --on-accent: #fbfaf8; --shadow: 0 1px 3px #00000012;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --page: #111513; --panel: #191f1c; --line: #2b3430; --text: #e8eeea; --soft: #9aa8a1;
-    --accent: #54d3b0; --on-accent: #06231b; --case: #0b0e0d; --key: #222a26; --bad: #ff9a92;
-  }
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --page: #17191b; --panel: #202326; --line: #3a3f43; --text: #cdd2d3; --soft: #989fa2; --chip: #2a2e31;
+  --accent: #8db5ad; --chosen: #35494a; --on-chosen: #c3ddd7; --on-accent: #1c2a28; --shadow: none;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
-main { max-width: 920px; margin: 0 auto; padding: 28px 20px 64px; }
-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
-h1 { font-size: 20px; margin: 0; }
-h2 { font-size: 15px; margin: 0 0 14px; }
+main { max-width: 1040px; margin: 0 auto; padding: 24px 20px 64px; }
 button, input { font: inherit; color: inherit; }
-button { cursor: pointer; }
+button { cursor: pointer; background: var(--chip); border: 0; border-radius: 9px; padding: 9px 13px; }
+button:hover { background: var(--line); }
+button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; margin-bottom: 20px; }
+h1 { font-size: 18px; font-weight: 600; margin: 0; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 14px; }
+nav { display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); }
+nav button { background: none; color: var(--soft); padding: 7px 16px; }
+nav button[aria-current] { background: var(--chosen); color: var(--on-chosen); font-weight: 600; }
+.right { display: flex; justify-content: flex-end; align-items: center; gap: 14px; }
+#theme { background: var(--panel); box-shadow: var(--shadow); padding: 7px 13px; }
 #link { color: var(--soft); display: flex; align-items: center; gap: 8px; }
 #link::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--soft); }
 #link.on::before { background: var(--accent); }
-#board { display: block; width: 100%; height: auto; }
-#board .case { fill: var(--case); }
-#board .key rect { fill: var(--key); stroke: var(--line); }
-#board .key text { fill: var(--text); font-size: 8px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
-#board.paint { touch-action: none; user-select: none; }
-#board.paint .key { cursor: crosshair; }
-#board .key:focus-visible { outline: none; }
-#board .key:focus-visible rect { stroke: var(--accent); stroke-width: 2.5; }
-nav { display: flex; gap: 4px; margin: 20px 0; border-bottom: 1px solid var(--line); }
-nav button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 10px 14px; margin-bottom: -1px; color: var(--soft); }
-nav button[aria-current] { color: var(--text); border-color: var(--accent); font-weight: 600; }
-section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px; margin-bottom: 16px; }
-.choices { display: flex; flex-wrap: wrap; gap: 8px; }
-.choices button, .plain { background: none; border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; }
-.choices button:hover, .plain:hover { border-color: var(--soft); }
-.choices button[aria-pressed=true] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.modes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-.modes button { text-align: left; }
-.modes small { display: block; opacity: .75; }
-.row { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 12px; margin-top: 16px; }
-.row > span, .row > label { color: var(--soft); }
-.slider { display: flex; align-items: center; gap: 12px; max-width: 360px; }
-.slider input { flex: 1; accent-color: var(--accent); min-width: 0; }
-.slider output { width: 1ch; }
-.swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.swatches button { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--soft); padding: 0; }
-.swatches button[aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
-.swatches input { width: 44px; height: 32px; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: none; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 20px; }
-.main { background: var(--accent); color: var(--on-accent); border: 1px solid var(--accent); border-radius: 8px; padding: 8px 18px; font-weight: 600; }
-button:disabled { opacity: .45; cursor: default; }
+
+#stage { background: linear-gradient(#24282b, #1b1e21); border-radius: 20px; padding: 18px 22px 12px; margin-bottom: 20px; }
+#lights { position: relative; }
+#glow { position: absolute; inset: 0; width: 100%; height: 100%; filter: blur(7px); }
+#board { position: relative; display: block; width: 100%; height: auto; }
+.key rect { stroke: #ffffff14; stroke-width: .8; }
+.key text { font-size: 8.5px; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.key { cursor: pointer; }
+.paint { touch-action: none; user-select: none; }
+.paint .key { cursor: crosshair; }
+.key:focus { outline: none; }
+.paint .key:focus-visible rect { stroke: #ffffff; stroke-width: 2; }
+#caption { display: flex; justify-content: space-between; gap: 16px; min-height: 24px; margin-top: 10px; color: #a3aaae; font-size: 14px; }
+#caption b { color: #dde1e2; font-weight: 600; margin-right: 8px; }
+#message { text-align: right; }
+#message.bad { color: #f0a9a2; }
+
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
+section { background: var(--panel); border-radius: 16px; padding: 22px; box-shadow: var(--shadow); }
+section + section { margin-top: 20px; }
+.columns > section, #adjust[hidden] + section { margin-top: 0; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 8px; }
+.tiles button { text-align: left; font-size: 14px; padding: 10px 11px; }
+.wide { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+[aria-pressed=true] { background: var(--chosen); color: var(--on-chosen); font-weight: 600; }
+small { display: block; font-size: 13px; font-weight: 400; color: var(--soft); }
+[aria-pressed=true] small { color: inherit; }
+.row { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 18px; }
+h2 + .row { margin-top: 0; }
+.row > :first-child, .row output { color: var(--soft); }
+.row > input[type=range], .row > .swatches { grid-column: 1 / -1; grid-row: 2; }
+.row > output { grid-column: 2; grid-row: 1; }
+input[type=range] { appearance: none; width: 100%; height: 20px; margin: 0; background: none; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--fill, 0%), var(--line) 0); }
+input[type=range]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6.5px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); }
+input[type=range]::-moz-range-track { height: 5px; border-radius: 3px; background: var(--line); }
+input[type=range]::-moz-range-progress { height: 5px; border-radius: 3px; background: var(--accent); }
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); }
+input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; margin: 2px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
+.swatches .dot { width: 27px; height: 27px; border-radius: 50%; border: 1px solid var(--line); padding: 0; }
+.swatches [aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.swatches input { width: 44px; height: 34px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: none; cursor: pointer; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 22px; }
+.main { background: var(--accent); color: var(--on-accent); padding: 9px 22px; font-weight: 600; }
+.main:hover { background: var(--accent); filter: brightness(1.08); }
 .hint { color: var(--soft); margin: 0; }
-#message { min-height: 24px; margin: 10px 0 0; color: var(--soft); }
-#message.bad { color: var(--bad); }
-@media (max-width: 560px) {
-  main { padding: 18px 12px 48px; }
-  .row { grid-template-columns: 1fr; gap: 6px; }
-  nav button { padding: 10px; }
+@media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) {
+  main { padding: 14px 10px 40px; }
+  header { grid-template-columns: 1fr auto; }
+  nav { grid-column: 1 / -1; grid-row: 2; }
+  nav button { flex: 1; padding: 8px 4px; }
+  #stage { padding: 10px 8px; border-radius: 14px; }
+  #caption { flex-direction: column; gap: 2px; padding: 0 6px; }
+  #message { text-align: left; }
+  section { padding: 18px 16px; }
 }
 </style>
 </head>
 <body>
 <main>
-  <header><h1>MK75</h1><div id="link">Looking for the keyboard</div></header>
-  <svg id="board" viewBox="4 16 628 250" role="group" aria-label="Keyboard"></svg>
-  <p id="message" role="status"></p>
-  <nav>
-    <button data-tab="lighting">Lighting</button>
-    <button data-tab="keys">Key colors</button>
-    <button data-tab="music">Music</button>
-  </nav>
+  <header>
+    <h1>MK75</h1>
+    <nav>
+      <button data-tab="lighting">Lighting</button>
+      <button data-tab="keys">Key colors</button>
+      <button data-tab="music">Music</button>
+    </nav>
+    <div class="right"><div id="link">Looking for the keyboard</div><button id="theme"></button></div>
+  </header>
 
-  <div data-panel="lighting">
-    <section>
-      <h2>Effect</h2>
-      <div class="choices" id="effects"></div>
-      <div class="row" data-for="brightness"><label for="brightness">Brightness</label><div class="slider"><input id="brightness" type="range" min="0" max="4"><output></output></div></div>
-      <div class="row" data-for="speed"><label for="speed">Speed</label><div class="slider"><input id="speed" type="range" min="0" max="4"><output></output></div></div>
-      <div class="row" data-for="color"><span>Color</span><div class="swatches" id="effect-colors"></div></div>
-    </section>
-    <section>
-      <h2>Side lights</h2>
-      <div class="choices" id="side-modes"></div>
-      <div class="row" data-for="side-color"><span>Color</span><div class="swatches" id="side-colors"></div></div>
-      <div class="row" data-for="side-brightness"><label for="side-brightness">Brightness</label><div class="slider"><input id="side-brightness" type="range" min="0" max="4"><output></output></div></div>
-      <div class="row" data-for="side-speed"><label for="side-speed">Speed</label><div class="slider"><input id="side-speed" type="range" min="0" max="4"><output></output></div></div>
-    </section>
+  <div id="stage">
+    <div id="lights">
+      <canvas id="glow" width="159" height="63" aria-hidden="true"></canvas>
+      <svg id="board" viewBox="0 17 636 252" role="group" aria-label="Keyboard"></svg>
+    </div>
+    <div id="caption"><div><b id="showing"></b><span id="about"></span></div><div id="message" role="status"></div></div>
+  </div>
+
+  <div class="columns" data-panel="lighting">
+    <section><h2>Effect</h2><div class="tiles" id="effects"></div></section>
+    <div>
+      <section id="adjust">
+        <h2>Adjust</h2>
+        <div class="row" data-for="brightness"><label for="brightness">Brightness</label><input id="brightness" type="range" min="0" max="4"><output></output></div>
+        <div class="row" data-for="speed"><label for="speed">Speed</label><input id="speed" type="range" min="0" max="4"><output></output></div>
+        <div class="row" data-for="color"><span>Color</span><div class="swatches" id="effect-colors"></div></div>
+      </section>
+      <section>
+        <h2>Side lights</h2>
+        <div class="chips" id="side-modes"></div>
+        <div class="row" data-for="side-color"><span>Color</span><div class="swatches" id="side-colors"></div></div>
+        <div class="row" data-for="side-brightness"><label for="side-brightness">Brightness</label><input id="side-brightness" type="range" min="0" max="4"><output></output></div>
+        <div class="row" data-for="side-speed"><label for="side-speed">Speed</label><input id="side-speed" type="range" min="0" max="4"><output></output></div>
+      </section>
+    </div>
   </div>
 
   <div data-panel="keys">
@@ -106,8 +145,8 @@ button:disabled { opacity: .45; cursor: default; }
       <div class="row"><label for="brush">Color</label><div class="swatches" id="brushes"><input id="brush" type="color" value="#00c8ff"></div></div>
       <div class="actions">
         <button class="main" id="apply">Apply</button>
-        <button class="plain" id="fill">Fill all</button>
-        <button class="plain" id="discard">Discard</button>
+        <button id="fill">Fill all</button>
+        <button id="discard">Discard</button>
         <span class="hint" id="unsaved"></span>
       </div>
     </section>
@@ -115,14 +154,16 @@ button:disabled { opacity: .45; cursor: default; }
   </div>
 
   <div data-panel="music">
-    <section class="needs-cable">
-      <h2>Follow the music</h2>
-      <div class="choices modes" id="modes"></div>
-      <div class="row"><span>Color</span><div class="swatches"><button class="plain" id="original" style="width:auto;border-radius:8px;height:32px;padding:0 12px">Original</button><input id="music-color" type="color" value="#00ffff" aria-label="One color"></div></div>
-      <div class="row"><label for="music-brightness">Brightness</label><div class="slider"><input id="music-brightness" type="range" min="1" max="4" value="4"><output>4</output></div></div>
-      <div class="row"><label for="gentle">Gentle</label><div><input id="gentle" type="checkbox"></div></div>
-      <div class="actions"><button class="main" id="play">Start</button><span class="hint">Follows whatever this computer is playing.</span></div>
-    </section>
+    <div class="columns needs-cable">
+      <section><h2>Mode</h2><div class="tiles wide" id="modes"></div></section>
+      <section>
+        <h2>Adjust</h2>
+        <div class="row"><span>Color</span><div class="swatches"><button id="original">Original</button><input id="music-color" type="color" value="#00ffff" aria-label="One color"></div></div>
+        <div class="row"><label for="music-brightness">Brightness</label><input id="music-brightness" type="range" min="1" max="4" value="4"><output></output></div>
+        <div class="row"><label for="gentle">Gentle<small>Lower bars, softer reactions</small></label><input id="gentle" type="checkbox"></div>
+        <div class="actions"><button class="main" id="play">Start</button></div>
+      </section>
+    </div>
     <section class="cable-note"><p class="hint">Connect the cable to use music modes.</p></section>
   </div>
 </main>
@@ -132,14 +173,18 @@ button:disabled { opacity: .45; cursor: default; }
 const data = /*DATA*/null;
 const $ = (selector) => document.querySelector(selector);
 const all = (selector) => [...document.querySelectorAll(selector)];
-const HEX = {red: "#ff2a2a", green: "#1fd14b", blue: "#2f6bff", yellow: "#ffd21f", purple: "#c23bff", cyan: "#1fdcf0", white: "#ffffff"};
-const RAINBOW = "conic-gradient(#ff2a2a, #ffd21f, #1fd14b, #1fdcf0, #2f6bff, #c23bff, #ff2a2a)";
+const LEDS = {red: [255, 82, 74], green: [78, 214, 122], blue: [86, 134, 255], yellow: [255, 205, 84],
+  purple: [188, 112, 255], cyan: [86, 214, 234], white: [240, 242, 244]};
 const LABELS = {"caps lock": "caps", "left shift": "shift", "right shift": "shift", "left ctrl": "ctrl", "right ctrl": "ctrl",
   "left alt": "alt", "right alt": "alt", "page up": "pgup", "page down": "pgdn", backspace: "back", delete: "del",
   up: "↑", down: "↓", left: "←", right: "→", space: ""};
+const CODES = {Backquote: "`", Minus: "-", Equal: "=", BracketLeft: "[", BracketRight: "]", Backslash: "\\", Semicolon: ";",
+  Quote: "'", Comma: ",", Period: ".", Slash: "/", Escape: "esc", CapsLock: "caps lock", ShiftLeft: "left shift",
+  ShiftRight: "right shift", ControlLeft: "left ctrl", ControlRight: "right ctrl", AltLeft: "left alt", AltRight: "right alt",
+  MetaLeft: "win", PageUp: "page up", PageDown: "page down", ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right"};
 const LOOKS = ["Bars across the keyboard", "Rings from the center", "One bar per row", "Color follows loudness",
   "Bass moving left to right", "Circles on each beat", "Three wide bars", "Drops and flashes", "Ripples in each row", "Scrolling wave"];
-const LINKS = {cable: "Cable connected", bluetooth: "Bluetooth connected", receiver: "Receiver connected"};
+const LINKS = {cable: "Cable", bluetooth: "Bluetooth", receiver: "Receiver"};
 
 let state = null, tab = "lighting", draft = {}, mode = 1, musicColor = null, waiting = 0, queue = Promise.resolve();
 
@@ -194,11 +239,15 @@ function side(change) {
   run("/api/side", change);
   draw();
 }
-function music(on) {
-  run("/api/music", on ? {mode, color: musicColor, brightness: +$("#music-brightness").value, gentle: $("#gentle").checked} : {mode: null});
+const musicOptions = () => ({mode, color: musicColor, brightness: +$("#music-brightness").value, gentle: $("#gentle").checked});
+const music = (on) => run("/api/music", on ? musicOptions() : {mode: null});
+function musicChanged() {
+  draw();
+  loadPreview();
+  if (state?.music) music(true);
 }
-const musicChanged = () => { draw(); if (state && state.music) music(true); };
 
+/* Controls */
 function button(parent, text, action, value) {
   const item = document.createElement("button");
   item.textContent = text;
@@ -207,78 +256,217 @@ function button(parent, text, action, value) {
   parent.append(item);
   return item;
 }
-function swatch(parent, name, action, value) {
+const css = ([r, g, b]) => `rgb(${r | 0} ${g | 0} ${b | 0})`;
+function dot(parent, name, action, value) {
   const item = button(parent, "", action, value);
-  item.style.background = HEX[name] || (name === "off" ? "#000" : RAINBOW);
+  const soft = (color) => css(mix(LEDS[color], [150, 150, 150], .18));
+  item.className = "dot";
+  item.style.background = LEDS[name] ? soft(name) : name === "off" ? "#111"
+    : `conic-gradient(${["red", "yellow", "green", "cyan", "blue", "purple", "red"].map(soft)})`;
   item.ariaLabel = item.title = name;
-  return item;
 }
 const press = (selector, value) => all(`${selector} [data-value]`).forEach((item) => { item.ariaPressed = item.dataset.value === String(value); });
-
+function showValue(input) {
+  input.nextElementSibling.value = input.value;
+  input.style.setProperty("--fill", `${(input.value - input.min) / (input.max - input.min) * 100}%`);
+}
 function slider(id, value) {
   const input = $(id);
-  if (document.activeElement !== input || !input.dataset.moving) input.value = value ?? 0;
-  input.nextElementSibling.value = input.value;
+  if (!input.dataset.moving) input.value = value ?? 0;
+  showValue(input);
 }
 function onSlide(id, action) {
   const input = $(id);
-  input.oninput = () => { input.dataset.moving = 1; input.nextElementSibling.value = input.value; };
+  input.oninput = () => { input.dataset.moving = 1; showValue(input); };
   input.onchange = () => { delete input.dataset.moving; action(+input.value); };
+  showValue(input);
 }
 
-const SVG = "http://www.w3.org/2000/svg";
+/* Keyboard picture */
+const SVG = "http://www.w3.org/2000/svg", ROWS = [28, 77, 113, 149, 185, 221], CENTER = [319, 138];
+const keys = [], bars = [], byName = {};
 function shape(parent, kind, values) {
   const item = document.createElementNS(SVG, kind);
   for (const [name, value] of Object.entries(values)) item.setAttribute(name, value);
   parent.append(item);
   return item;
 }
-const keys = [];
 function buildBoard() {
   const board = $("#board");
-  shape(board, "rect", {class: "case", x: 14, y: 18, width: 608, height: 246, rx: 12});
-  for (const x of [6, 626]) shape(board, "rect", {class: "side", x, y: 48, width: 4, height: 186, rx: 2});
-  const sorted = [...data.keys].sort((a, b) => Math.round((a.rect[1] - b.rect[1]) / 12) || a.rect[0] - b.rect[0]);
-  const rows = [];
-  for (const {slot, name, rect: [left, y, right]} of sorted) {
-    let top = rows.find((row) => Math.abs(row - y) < 3);
-    if (top === undefined) rows.push(top = y);
+  for (const x of [6, 625]) for (let part = 0; part < 8; part++) {
+    bars.push({x, y: 45 + part * 24, width: 5, height: 24, part, item: shape(board, "rect", {x, y: 45 + part * 24, width: 5, height: 24.5})});
+  }
+  for (const {slot, name, rect: [left, y, right]} of data.keys) {
+    const row = ROWS.reduce((best, top, at) => Math.abs(top - y) < Math.abs(ROWS[best] - y) ? at : best, 0);
+    const top = Math.abs(ROWS[row] - y) < 3 ? ROWS[row] : y;
     const group = shape(board, "g", {class: "key", "data-slot": slot, "aria-label": name});
-    const cap = shape(group, "rect", {x: left - 3, y: top - 2, width: right - left + 6, height: 31, rx: 4});
-    const text = shape(group, "text", {x: (left + right) / 2, y: top + 13.5});
+    const box = {x: left - 3, y: top - 2, width: right - left + 6, height: 31};
+    const cap = shape(group, "rect", {...box, rx: 5});
+    const middle = [(left + right) / 2, top + 13.5];
+    const text = shape(group, "text", {x: middle[0], y: middle[1]});
     text.textContent = LABELS[name] ?? (/^(.|f\d+)$/.test(name) ? name.toUpperCase() : name);
-    keys.push({slot, group, cap, text, x: (left + right) / 2});
+    const [dx, dy] = [middle[0] - CENTER[0], middle[1] - CENTER[1]];
+    keys.push(byName[name] = {...box, slot, group, cap, text, row, cx: middle[0], cy: middle[1], u: (middle[0] - 38) / 552,
+      v: (middle[1] - 41) / 200, distance: Math.hypot(dx, dy), angle: Math.atan2(dy, dx)});
+  }
+  keys.sort((a, b) => a.row - b.row || a.cx - b.cx);
+  for (let row = 0, at = 0; row < 6; row++) {
+    const line = keys.filter((key) => key.row === row);
+    if (row % 2) line.reverse();
+    for (const key of line) key.path = at++;
   }
 }
-function keyLight(key) {
-  if (tab === "keys") return "#" + (draft[key.slot] ?? state.colors?.[key.slot] ?? "000000");
-  const rainbow = `hsl(${Math.round((key.x - 26) / 585 * 300)} 90% 55%)`;
-  if (state.music) return musicColor ? "#" + musicColor : rainbow;
-  if (state.effect === 0 || state.brightness === 0) return null;
-  if (state.effect === 21) return state.colors ? "#" + state.colors[key.slot] : null;
-  return HEX[data.colors[state.color]] || rainbow;
+
+/* What each effect looks like, drawn from its name and the Windows app's preview. Each returns [color, strength]. */
+const mix = (a, b, share) => a.map((value, at) => value + (b[at] - value) * share);
+const fract = (value) => value - Math.floor(value);
+const chance = (seed) => fract(Math.sin(seed * 127.1 + 3.7) * 43758.5453);
+const fade = (value) => Math.max(0, Math.min(1, value));
+function hue(degrees) {
+  const wheel = ["red", "yellow", "green", "cyan", "blue", "purple"], at = fract(degrees / 360) * 6;
+  return mix(LEDS[wheel[Math.floor(at)]], LEDS[wheel[(Math.floor(at) + 1) % 6]], fract(at));
 }
-function drawBoard() {
-  const painting = tab === "keys" && state?.link === "cable";
-  $("#board").classList.toggle("paint", painting);
+const wave = (degrees) => .5 + .5 * Math.cos(degrees * Math.PI / 180);
+let presses = [];
+function strongest(speed, now, strength) {
+  let best = 0, from = null;
+  for (const item of presses) {
+    const value = strength(item.key, (now - item.at) / 1000 * speed);
+    if (value > best) [best, from] = [value, item.key];
+  }
+  return [best, from];
+}
+function effectLight(key, time, now) {
+  const fixed = LEDS[data.colors[state.color]];
+  const color = (degrees) => fixed || hue(degrees);
+  const flow = (degrees) => fixed ? [fixed, .2 + .8 * wave(degrees)] : [hue(degrees), 1];
+  const speed = SPEEDS[state.speed ?? 2], turn = key.angle * 180 / Math.PI;
+  switch (state.effect) {
+    case 1: return [color(key.u * 300), 1];
+    case 2: return [color(Math.floor(time * .3) * 70), .5 - .5 * Math.cos(time * .6 * Math.PI)];
+    case 3: return [hue(time * 45), 1];
+    case 4: {
+      const [strength, from] = strongest(speed, now, (at, age) => {
+        const behind = age * 15 - Math.abs(key.cx - at.cx) / 36;
+        return at.row === key.row && behind >= 0 ? fade(1 - behind / 5) : 0;
+      });
+      return [color(from ? Math.abs(key.cx - from.cx) : 0), strength];
+    }
+    case 5: {
+      const column = Math.round(key.u * 22), fall = time * (.35 + .25 * chance(column)) + chance(column + 50);
+      const behind = fract(fall) * 10 - 1 - key.row;
+      return [color(chance(column + Math.floor(fall) * 31) * 360), behind >= 0 ? fade(1 - behind / 3) : 0];
+    }
+    case 6: return flow(turn - time * 70);
+    case 7: {
+      const [strength, from] = strongest(speed, now, (at, age) =>
+        fade(1 - Math.abs((Math.abs(key.cx - at.cx) + Math.abs(key.cy - at.cy)) / 36 - age * 8) / 1.4) * fade(1.4 - age * .7));
+      return [color(from ? from.slot * 25 : 0), strength];
+    }
+    case 8: {
+      const cycle = time * .7 + chance(key.slot), turnNumber = Math.floor(cycle), seed = key.slot * 7.3 + turnNumber * 3.1;
+      return [color(chance(seed + 9) * 360), chance(seed) < .32 ? Math.sin(Math.PI * fract(cycle)) : 0];
+    }
+    case 9: return [color(key.u * 300), 1 - strongest(speed, now, (at, age) => at === key ? fade(1.3 - age) : 0)[0]];
+    case 10: {
+      const behind = time * 14 % (keys.length + 25) - key.path;
+      return [color(key.path * 6), behind >= 0 && behind < 25 ? 1 - behind / 32 : 0];
+    }
+    case 11: return flow(key.u * 300 - time * 100);
+    case 12: return [color(key.slot * 40), strongest(speed, now, (at, age) => at === key ? fade(1 - age / .7) : 0)[0]];
+    case 13: {
+      const height = .5 + .42 * Math.sin(2 * Math.PI * (key.u * 1.3 - time * .35));
+      return [color(key.u * 300 - time * 30), fade(1.1 - Math.abs(key.v - height) / .3)];
+    }
+    case 14: return [color(time * 40), fade(1.1 - Math.abs(key.u - Math.abs(time * .5 % 2 - 1)) / .18)];
+    case 15: {
+      const blade = turn - time * 70;
+      return [hue(Math.round(blade / 90) * 90), .1 + .9 * wave(blade * 4) ** 1.5];
+    }
+    case 16: return [hue(key.row * 45 + key.u * 40 - time * 110), 1];
+    case 17: return [hue(key.distance * 1.1 - time * 110), 1];
+    case 18: {
+      const spiral = turn * 2 + key.distance * 1.4 - time * 160;
+      return [color(spiral / 2), .15 + .85 * wave(spiral)];
+    }
+    default: return [[0, 0, 0], 0];
+  }
+}
+const SPEEDS = [.45, .7, 1, 1.4, 2];
+const level = (brightness) => brightness == null ? 1 : brightness ? .4 + .15 * brightness : 0;
+const REACTIVE = [4, 7, 9, 12];
+
+function fromHex(hex) {
+  const color = [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)), strength = Math.max(...color) / 255;
+  return [strength ? color.map((value) => value / strength) : color, strength];
+}
+let live = null, preview = [];
+function keyLight(key, time, now) {
+  if (!state) return [[0, 0, 0], 0];
+  if (tab === "keys") return fromHex(draft[key.slot] ?? state.colors?.[key.slot] ?? "000000");
+  const frame = state.music ? live : tab === "music" ? preview[Math.floor(now / 60) % preview.length] : null;
+  if (frame) return fromHex(frame.slice(key.slot * 6, key.slot * 6 + 6));
+  if (state.music || tab === "music") return [[0, 0, 0], 0];
+  if (state.effect === 21) return fromHex(state.colors?.[key.slot] ?? "000000");
+  const [color, strength] = effectLight(key, time, now);
+  return [color, strength * level(state.brightness)];
+}
+function sideLight(part, seconds) {
+  if (!state?.side.mode) return [[0, 0, 0], 0];
+  const {mode, color, brightness, speed} = state.side, time = seconds * SPEEDS[speed] || 0;
+  const fixed = LEDS[data.colors[color]];
+  if (mode > 2 && !fixed) return [[0, 0, 0], 0];
+  const strength = level(brightness) * (mode === 4 ? .5 - .5 * Math.cos(time * .6 * Math.PI) : 1);
+  return [mode === 1 ? hue(part * 40 - time * 100) : mode === 2 ? hue(time * 45) : fixed, strength];
+}
+
+const still = matchMedia("(prefers-reduced-motion: reduce)"), glow = $("#glow").getContext("2d");
+let effectTime = 0, lastDraw = 0;
+function paintOver(item, name, value) {
+  if (item[name] !== value) { item[name] = value; item.style.fill = value; }
+}
+function shine(box, [color, strength], spread) {
+  if (strength <= .01) return;
+  glow.fillStyle = `rgba(${color.map((value) => value | 0)}, ${strength})`;
+  glow.fillRect((box.x - spread) / 4, (box.y - 17 - spread) / 4, (box.width + 2 * spread) / 4, (box.height + 2 * spread) / 4);
+}
+function animate(now) {
+  requestAnimationFrame(animate);
+  if (now - lastDraw < 32) return;
+  const seconds = still.matches ? 1.2 : now / 1000;
+  if (!still.matches) effectTime += Math.min(.1, (now - lastDraw) / 1000) * SPEEDS[state?.speed ?? 2]; else effectTime = 1.2;
+  lastDraw = now;
+  presses = presses.filter((item) => now - item.at < 6000);
+  glow.clearRect(0, 0, 159, 63);
+  const painted = tab === "keys";
   for (const key of keys) {
-    let light = state && keyLight(key);
-    if (light === "#000000") light = null;
-    const solid = light && tab === "keys";
-    key.cap.style.fill = light ? (solid ? light : `color-mix(in srgb, ${light} 38%, var(--key))`) : "";
-    key.cap.style.stroke = light || "";
-    key.text.style.fill = solid ? contrast(light) : "";
-    if (painting) key.group.setAttribute("role", "button"); else key.group.removeAttribute("role");
-    key.group.setAttribute("tabindex", painting && key === focusKey ? 0 : -1);
+    const light = keyLight(key, effectTime, now), [color, strength] = light;
+    shine(key, light, 3);
+    const cap = mix([44, 48, 53], color, strength * (painted ? .8 : .3));
+    paintOver(key.cap, "shown", css(cap));
+    const bright = cap[0] * .3 + cap[1] * .59 + cap[2] * .11 > 135;
+    paintOver(key.text, "shown", bright ? "#16181a" : painted && strength > .2 ? "#fff" : css(mix([150, 156, 160], mix(color, [255, 255, 255], .45), strength)));
   }
-  const {mode: sideMode, color, brightness} = state?.side || {};
-  const sideColor = !state || !sideMode || !brightness ? "var(--line)" : sideMode < 3 ? "url(#rainbow)" : HEX[data.colors[color]] || "var(--line)";
-  all("#board .side").forEach((bar) => { bar.style.fill = sideColor; });
+  for (const bar of bars) {
+    const light = sideLight(bar.part, seconds);
+    shine(bar, light, 5);
+    paintOver(bar.item, "shown", css(mix([44, 48, 53], light[0], light[1])));
+  }
 }
-function contrast(hex) {
-  const [r, g, b] = [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
-  return r * 299 + g * 587 + b * 114 > 140000 ? "#000" : "#fff";
+
+/* Music lights: the real ones while playing, otherwise a test sound */
+let previewNumber = 0;
+async function loadPreview() {
+  const number = ++previewNumber;
+  if (tab !== "music") return;
+  const reply = await call("/api/preview", musicOptions()).catch(() => ({frames: []}));
+  if (number === previewNumber) preview = reply.frames;
 }
+(async function follow() {
+  if (state?.music && !document.hidden) live = (await call("/api/frame").catch(() => ({}))).frame;
+  else live = null;
+  setTimeout(follow, state?.music ? 60 : 300);
+})();
 
 function draw() {
   const busy = !state;
@@ -290,13 +478,25 @@ function draw() {
   const cable = !state || state.link === "cable";
   all(".needs-cable").forEach((item) => { item.hidden = !cable; });
   all(".cable-note").forEach((item) => { item.hidden = cable; });
-  drawBoard();
+  const painting = canPaint();
+  $("#board").classList.toggle("paint", painting);
+  for (const key of keys) {
+    if (painting) key.group.setAttribute("role", "button"); else key.group.removeAttribute("role");
+    key.group.setAttribute("tabindex", painting && key === focusKey ? 0 : -1);
+  }
+  const effect = data.effects.find((item) => item.id === state?.effect) || {};
+  const [showing, about] = busy ? ["", ""] : tab === "keys" ? ["Key colors", "Shown as painted"]
+    : state.music ? [data.music[state.music - 1], "Live from your keyboard"]
+    : tab === "music" ? [data.music[mode - 1], "Preview with a test sound"]
+    : [effect.name, REACTIVE.includes(state.effect) ? "Press some keys to see it react" : ""];
+  $("#showing").textContent = showing || "";
+  $("#about").textContent = about;
   if (busy) return;
 
-  const effect = data.effects.find((item) => item.id === state.effect) || {};
   press("#effects", state.effect);
   $('#effects [data-value="21"]').hidden = state.link === "receiver";
   for (const name of ["brightness", "speed", "color"]) $(`[data-for=${name}]`).hidden = !effect[name];
+  $("#adjust").hidden = !effect.brightness;
   slider("#brightness", state.brightness);
   slider("#speed", state.speed);
   press("#effect-colors", state.color);
@@ -319,7 +519,10 @@ function draw() {
   $("#play").textContent = state.music ? "Stop" : "Start";
 }
 
+/* Painting and key presses */
 let painting = false, focusKey = null;
+const canPaint = () => tab === "keys" && state?.link === "cable";
+const hit = (key) => { if (key) presses.push({key, at: performance.now()}); };
 function paint(key) {
   const color = $("#brush").value.slice(1);
   if (state.colors[key.slot] === color) delete draft[key.slot]; else draft[key.slot] = color;
@@ -328,10 +531,10 @@ const keyUnder = (event) => {
   const group = document.elementFromPoint(event.clientX, event.clientY)?.closest(".key");
   return group && keys.find((key) => key.group === group);
 };
-const canPaint = () => tab === "keys" && state?.link === "cable";
 $("#board").addEventListener("pointerdown", (event) => {
-  const key = canPaint() && event.button === 0 && keyUnder(event);
-  if (key) { painting = true; focusKey = key; paint(key); draw(); }
+  const key = event.button === 0 && keyUnder(event);
+  if (!key) return;
+  if (canPaint()) { painting = true; focusKey = key; paint(key); draw(); } else hit(key);
 });
 addEventListener("pointermove", (event) => {
   const key = painting && canPaint() && keyUnder(event);
@@ -343,30 +546,29 @@ $("#board").addEventListener("keydown", (event) => {
   const step = {ArrowRight: 1, ArrowLeft: -1}[event.key];
   if (step) {
     focusKey = keys[(keys.indexOf(focusKey) + step + keys.length) % keys.length];
-    drawBoard();
+    draw();
     focusKey.group.focus();
   } else if (event.key === "Enter" || event.key === " ") { paint(focusKey); draw(); }
   else return;
   event.preventDefault();
 });
+addEventListener("keydown", (event) => {
+  if (!event.repeat) hit(byName[CODES[event.code] ?? event.code.replace(/^(Key|Digit)/, "").toLowerCase()]);
+});
 
-function build() {
-  buildBoard();
-  focusKey = keys[0];
-  const gradient = shape(shape($("#board"), "defs", {}), "linearGradient", {id: "rainbow", x1: 0, y1: 0, x2: 0, y2: 1});
-  ["red", "yellow", "green", "cyan", "blue", "purple"].forEach((name, at) => shape(gradient, "stop", {offset: at / 5, "stop-color": HEX[name]}));
-  for (const effect of data.effects) button($("#effects"), effect.name, () => lighting({effect: effect.id}), effect.id);
-  data.colors.forEach((name, at) => swatch($("#effect-colors"), name, () => lighting({color: at}), at));
-  data.sideModes.forEach((name, at) => button($("#side-modes"), name[0].toUpperCase() + name.slice(1), () => side({mode: at}), at));
-  data.colors.slice(0, 7).forEach((name, at) => swatch($("#side-colors"), name, () => side({color: at}), at));
-  const brushes = {red: "ff0000", green: "00ff00", blue: "0000ff", yellow: "ffff00", purple: "ff00ff", cyan: "00ffff", white: "ffffff", off: "000000"};
-  for (const [name, hex] of Object.entries(brushes)) swatch($("#brushes"), name, () => { $("#brush").value = "#" + hex; press("#brushes", hex); }, hex);
-  data.music.forEach((name, at) => {
-    const item = button($("#modes"), name, () => { mode = at + 1; musicChanged(); }, at + 1);
-    item.append(Object.assign(document.createElement("small"), {textContent: LOOKS[at]}));
-  });
-}
-build();
+/* Setup */
+buildBoard();
+focusKey = keys[0];
+for (const effect of data.effects) button($("#effects"), effect.name, () => lighting({effect: effect.id}), effect.id);
+data.colors.forEach((name, at) => dot($("#effect-colors"), name, () => lighting({color: at}), at));
+data.sideModes.forEach((name, at) => button($("#side-modes"), name[0].toUpperCase() + name.slice(1), () => side({mode: at}), at));
+data.colors.slice(0, 7).forEach((name, at) => dot($("#side-colors"), name, () => side({color: at}), at));
+const brushes = {red: "ff0000", green: "00ff00", blue: "0000ff", yellow: "ffff00", purple: "ff00ff", cyan: "00ffff", white: "ffffff", off: "000000"};
+for (const [name, hex] of Object.entries(brushes)) dot($("#brushes"), name, () => { $("#brush").value = "#" + hex; press("#brushes", hex); }, hex);
+data.music.forEach((name, at) => {
+  const item = button($("#modes"), name, () => { mode = at + 1; musicChanged(); }, at + 1);
+  item.append(Object.assign(document.createElement("small"), {textContent: LOOKS[at]}));
+});
 
 onSlide("#brightness", (value) => lighting({brightness: value}));
 onSlide("#speed", (value) => lighting({speed: value}));
@@ -386,11 +588,20 @@ $("#apply").onclick = () => {
     for (const slot in sent) if (draft[slot] === sent[slot]) delete draft[slot];
   });
 };
-all("nav button").forEach((item) => { item.onclick = () => { tab = item.dataset.tab; draw(); }; });
+all("nav button").forEach((item) => { item.onclick = () => { tab = item.dataset.tab; draw(); loadPreview(); }; });
+const root = document.documentElement.dataset;
+const nameTheme = () => { $("#theme").textContent = root.theme === "dark" ? "Light" : "Dark"; };
+$("#theme").onclick = () => {
+  root.theme = root.theme === "dark" ? "light" : "dark";
+  localStorage.setItem("theme", root.theme);
+  nameTheme();
+};
+nameTheme();
 addEventListener("focus", refresh);
 setInterval(() => { if (!document.hidden && (!state || state.music)) refresh(); }, 3000);
 draw();
 refresh();
+requestAnimationFrame(animate);
 </script>
 </body>
 </html>

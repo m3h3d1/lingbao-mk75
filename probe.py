@@ -178,7 +178,7 @@ def music_pulse(device, config):
             send_frame(device, bytes((min(255, peak // 128), 0, 0, 1, 0)))
 
 
-def music_mode(device, config, number, color=None, brightness=4, gentle=False):
+def music_mode(device, config, number, color=None, brightness=4, gentle=False, show=False):
     mode = MODES[number](KEY_SLOTS)
     mode.style(color, brightness, gentle)
     options = (f"--rate={RATE}", "--channels=2", "--latency-msec=20")
@@ -191,6 +191,8 @@ def music_mode(device, config, number, color=None, brightness=4, gentle=False):
             # Frames closer than 45 ms apart make the keyboard drop key presses.
             if pending and time.monotonic() - sent >= FRAME_GAP:
                 send_frame(device, pending)
+                if show:
+                    print("frame", pending.hex(), flush=True)
                 sent, pending = time.monotonic(), None
 
 
@@ -233,6 +235,7 @@ def main(argv=None):
     parser.add_argument("--music-brightness", type=int, choices=range(1, 5), metavar="1–4",
                         help="--music-mode brightness, default 4")
     parser.add_argument("--music-gentle", action="store_true", help="lower bars and weaker reactions in --music-mode")
+    parser.add_argument("--show-frames", action="store_true", help="print each --music-mode frame, for web.py")
     parser.add_argument("--device", type=Path, help="device path, needed only when several are connected")
     args = parser.parse_args(argv)
 
@@ -363,7 +366,8 @@ def main(argv=None):
             elif args.music_mode:
                 operation_name = "music audio"
                 music_mode(
-                    device, config, args.music_mode, music_color, args.music_brightness or 4, args.music_gentle
+                    device, config, args.music_mode, music_color, args.music_brightness or 4, args.music_gentle,
+                    args.show_frames,
                 )
                 return 0
             elif profile is not None:

@@ -5,6 +5,7 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 import unittest
 from unittest.mock import patch
 
@@ -156,11 +157,10 @@ class WebTests(unittest.TestCase):
     def test_music_stops_before_another_change(self):
         self.start()
         real, children = subprocess.Popen, []
-        waiting = "import signal,sys\ntry:\n print('up', flush=True); signal.pause()\nexcept KeyboardInterrupt: sys.exit(0)"
+        waiting = "import signal,sys\ntry:\n print('frame 0a0b0c', flush=True); signal.pause()\nexcept KeyboardInterrupt: sys.exit(0)"
 
         def popen(command, **options):
             children.append((command, real([sys.executable, "-c", waiting], **options)))
-            children[-1][1].stdout.readline()
             return children[-1][1]
 
         with patch.object(web.subprocess, "Popen", side_effect=popen):
@@ -168,11 +168,29 @@ class WebTests(unittest.TestCase):
         self.assertEqual(state["music"], 2)
         command, child = children[0]
         self.assertEqual(command[2:], ["--device", "/dev/fake", "--music-mode", "2", "--music-brightness", "2",
-                                       "--music-color", "00ffff", "--music-gentle"])
+                                       "--show-frames", "--music-color", "00ffff", "--music-gentle"])
         self.assertEqual(self.request("/api/state")[1]["music"], 2)
         self.assertIsNone(child.poll())
+        for _ in range(100):
+            if self.keyboard.frame:
+                break
+            time.sleep(0.02)
+        self.assertEqual(self.request("/api/frame")[1], {"frame": "0a0b0c"})
         self.assertIsNone(self.request("/api/lighting", {"brightness": 1})[1]["music"])
         self.assertEqual(child.returncode, 0)
+        self.assertEqual(self.request("/api/frame")[1], {"frame": None})
+
+    def test_music_preview_never_touches_the_keyboard(self):
+        self.start()
+        with patch.object(self.keyboard, "open", side_effect=AssertionError):
+            status, plain = self.request("/api/preview", {"mode": 1})
+            red = self.request("/api/preview", {"mode": 1, "color": "ff0000"})[1]["frames"]
+            self.assertEqual(self.request("/api/preview", {"mode": None})[0], 400)
+        self.assertEqual((status, len(plain["frames"]), len(plain["frames"][0])), (200, 67, 756))
+        self.assertGreater(len(set(plain["frames"])), 10)
+        lit = bytes.fromhex("".join(red))
+        self.assertTrue(any(lit[::3]))
+        self.assertFalse(any(lit[1::3]) or any(lit[2::3]))
 
     def test_music_that_ends_by_itself_is_explained(self):
         self.start()
