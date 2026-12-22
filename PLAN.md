@@ -3,7 +3,7 @@
 ## Current status
 
 - **Completed on wired USB** — effect catalog, safer device selection, serialized reads and writes, profile backup and restore, and custom mode 21. Esc, A, and Space were confirmed visually with normal typing. The CLI restored both the 128-byte settings block and the 384-byte color table. See the [verified sequence](PROTOCOL.md#effect-21-catalog-entry) and [usage](README.md).
-- **Remaining on wired USB** — side-light shortcut field isolation, music audio capture and the other nine submodes, the remaining key names, and visual and reconnect checks. Fn + Right Alt made the side lights brighter twice, but the first press also changed the main effect and the second did not change the saved settings again. Brightness persistence has already passed one reconnect test.
+- **Remaining on wired USB** — side-light command identification, the other nine music submodes, remaining key names, and visual and reconnect checks. Fn + Right Alt cycles through four brightness levels and off. The main configuration block did not track the individual changes.
 - **Wireless** — detection only. Bluetooth was seen previously. The receiver ID comes from the Windows profile. Neither transport has a verified settings command.
 
 ## Implementation queue
@@ -52,7 +52,7 @@ Work in `lingbao-mk75/`. Use Python's standard library and the existing CLI and 
 | --- | --- |
 | Per-key rendering | **Complete.** See the [visual experiment](PROTOCOL.md#effect-21-catalog-entry). Record the exact report ID, command, address, payload length, mode changes, and operation order. Capture a baseline, observe a distinct color on the intended key and normal typing, then restore and compare both blocks. Add a packet fixture from the verified sequence and test invalid slots and restoration failures before exposing the CLI. |
 | Key names | **Complete for Esc, A and Space.** For future checks, use three distinct slots to confirm Esc, A, and Space individually. Add only observed names. Test numeric inputs, case handling, and unknown names before any write. |
-| Side lighting | Collect a baseline and change one setting with each documented shortcut. Read after every change and again after restoration. Verify a candidate field across at least two values, then test one write and confirm the main lighting stays intact. Add controls one field at a time. |
+| Side lighting | Fn + Right Alt was tested through four brightness steps and off. The main config block did not change as brightness advanced. Trace the separate command or state before implementing settings. Then test the other shortcuts, one at a time. |
 | Music lighting | **Complete for one mode.** `--music-pulse` captures host audio through `parec` and streams its peak level as a red Esc frame. A generated tone and silence were tested. Ctrl+C sends a zero-intensity frame and restores the starting effect. Test the remaining nine submodes before listing them as supported. |
 | Wireless | Test Bluetooth and 2.4 GHz separately with the USB cable disconnected. Record IDs and report descriptors and confirm normal typing. Establish a settings read and validate its reply on each transport before using any configuration write. Verify one reversible setting change before exposing that write. |
 
