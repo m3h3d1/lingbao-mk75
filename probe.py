@@ -6,7 +6,10 @@ import fcntl
 import os
 from pathlib import Path
 
-from protocol import EFFECT_MODES, describe_lighting, read_config, read_key_map, update_lighting
+from protocol import (
+    EFFECT_MODES, describe_lighting, read_colors, read_config, read_key_map, set_color,
+    update_lighting,
+)
 
 
 def main():
@@ -14,11 +17,22 @@ def main():
     operation = parser.add_mutually_exclusive_group()
     operation.add_argument("--read-config", action="store_true", help="query configuration and print the validated block")
     operation.add_argument("--read-key-map", action="store_true", help="show populated matrix slots and raw key entries")
+    operation.add_argument("--read-colors", action="store_true", help="show saved RGB values by slot")
+    operation.add_argument("--set-color", nargs=2, metavar=("SLOT", "RRGGBB"), help="set one saved color in effect 4")
     operation.add_argument("--set-brightness", type=int, choices=range(5), metavar="0–4")
     operation.add_argument("--set-speed", type=int, choices=range(5), metavar="0–4")
     operation.add_argument("--set-effect", type=int, choices=EFFECT_MODES)
     parser.add_argument("--device", type=Path, help="wired HID device path, required for writes")
     args = parser.parse_args()
+    if args.set_color:
+        slot_text, color_text = args.set_color
+        try:
+            slot = int(slot_text)
+            color = bytes.fromhex(color_text)
+        except ValueError:
+            parser.error("--set-color requires a decimal slot and six RGB hex digits")
+        if not 0 <= slot < 128 or len(color_text) != 6 or len(color) != 3:
+            parser.error("--set-color requires slot 0–127 and six RGB hex digits")
     matches = []
     for entry in sorted(Path("/sys/class/hidraw").glob("hidraw*")):
         device = entry / "device"
@@ -50,8 +64,8 @@ def main():
         print("No matching wired HID interface found.")
         return 1
     change_lighting = any(value is not None for value in (args.set_brightness, args.set_speed, args.set_effect))
-    if args.read_config or args.read_key_map or change_lighting:
-        if change_lighting and args.device is None:
+    if args.read_config or args.read_key_map or args.read_colors or args.set_color or change_lighting:
+        if (change_lighting or args.set_color) and args.device is None:
             parser.error("writes require --device with the path of your MK75")
         if args.device is not None:
             matches = [node for node in matches if node == args.device]
@@ -66,6 +80,14 @@ def main():
                 if args.read_key_map:
                     for index, entry in read_key_map(device).items():
                         print(f"{index:3}  {entry.hex(' ')}")
+                    return 0
+                if args.read_colors:
+                    for index, rgb in enumerate(read_colors(device)):
+                        print(f"{index:3}  #{bytes(rgb).hex()}")
+                    return 0
+                if args.set_color:
+                    set_color(device, slot, tuple(color))
+                    print(f"Slot {slot}: #{color.hex()}")
                     return 0
                 config = read_config(device)
                 if change_lighting:

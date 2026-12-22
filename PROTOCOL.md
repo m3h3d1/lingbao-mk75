@@ -89,3 +89,7 @@ Brightness and speed also passed full USB readback on effects 2, 3, 5, 6, 8–12
 ### Key map for custom lighting
 
 `python3 lingbao-mk75/probe.py --read-key-map` reads the wired keyboard matrix using command `0x83`. The MK75 returned a 520-byte report with four-byte slot records and a terminal `5a a5` signature. The utility prints populated slots and their raw records. The configuration matched before and after the query. This establishes the key map, while the mapping from keys to controllable LEDs still needs a hardware test. [Related protocol reference](https://github.com/SibteProf/keylux/blob/main/docs/PROTOCOL.md#led-index-map)
+
+The color-table reader in `OemDrv.exe` sets command `0x86` at `0x499a24`. The wired MK75 accepted `06 86 00 00 01 00 80 01` and returned a 392-byte reply. The 384-byte payload is exposed by `--read-colors` as 128 RGB entries, using the separate channel planes documented for the related wired protocol. The lighting configuration matched before and after this query. The channel interpretation and slot-to-LED mapping still need visual confirmation on the MK75. [Related color protocol](https://github.com/SibteProf/keylux/blob/main/docs/PROTOCOL.md#three-colour-paths)
+
+With effect 4 active, a 520-byte Feature report starting with `06 06 00 00 01 00 80 01` updated the saved color table. Slot 0 changed from `#ff0000` to `#004000` and every other slot matched the baseline. The full color table and original effect were restored and verified by readback.

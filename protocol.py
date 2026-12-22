@@ -46,6 +46,34 @@ def read_key_map(device):
     return entries
 
 
+def read_colors(device):
+    header = bytes.fromhex("06 86 00 00 01 00 80 01")
+    response, length = query_report(device, header)
+    if length < 392 or response[:8] != header:
+        raise ValueError(f"Unexpected color-table reply ({length} bytes)")
+    return tuple(zip(response[8:136], response[136:264], response[264:392]))
+
+
+def set_color(device, slot, rgb):
+    if read_config(device)[9:11] != b"\x00\x04":
+        raise ValueError("Select Self-define (effect 4) before changing a saved color")
+    if slot not in read_key_map(device):
+        raise ValueError(f"Slot {slot} is absent from the keyboard matrix")
+
+    colors = list(read_colors(device))
+    if colors[slot] == rgb:
+        return
+    colors[slot] = rgb
+
+    report = bytearray(520)
+    report[:8] = bytes.fromhex("06 06 00 00 01 00 80 01")
+    report[8:392] = bytes(value for channel in zip(*colors) for value in channel)
+    fcntl.ioctl(device, SET_FEATURE, report)
+    time.sleep(0.5)
+    if read_colors(device) != tuple(colors):
+        raise ValueError("Color table readback differs from the requested update")
+
+
 def update_lighting(device, config, brightness, speed, effect=None):
     updated = bytearray(config)
     active = config[10]

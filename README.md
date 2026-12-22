@@ -10,6 +10,7 @@ Run from this repository:
 python3 probe.py
 python3 probe.py --read-config
 python3 probe.py --read-key-map
+python3 probe.py --read-colors
 ```
 
 For writes, use the exact device path printed by the probe. Several keyboards share USB ID `258a:010c`, so confirm the selected device is your MK75. The path can change after reconnecting.
@@ -27,6 +28,15 @@ python3 probe.py --device /dev/hidraw2 --set-speed 2
 | Speed, levels 0–4 | 2–3, 5–6, 8–18 |
 
 The command environment must expose the device node, and your account needs read/write access. Writes keep one locked device handle through configuration readback.
+
+To edit a saved RGB color, select Self-define (effect 4), then use a populated slot from `--read-key-map`:
+
+```sh
+python3 probe.py --device /dev/hidraw2 --set-effect 4
+python3 probe.py --device /dev/hidraw2 --set-color 0 004000
+```
+
+The utility verifies the entire saved color table after writing. The physical LED associated with each slot still needs visual confirmation.
 
 ## Project files
 
