@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Serve a local web page that controls the MK75."""
 
 import argparse
@@ -19,13 +18,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import preview, wireless
-from .music import MODES, NAMES, RECTS
-from .cli import BLUETOOTH_NAME, EFFECT_NAMES, KEY_SLOTS, RECEIVER_NAME, discover_devices, select_device
 from .cable import (
     BRIGHTNESS_EFFECTS, COLOR_EFFECTS, COLOR_SLOTS, CUSTOM_EFFECT, EFFECT_COLORS, EFFECT_MODES, SIDE_FIELDS,
     SIDE_MODES, SLEEP, SLEEP_SECONDS, SPEED_EFFECTS, apply_profile, backup, lighting_profile, read_battery, read_colors,
     read_config, read_key_map, restore_backup, update_device, update_lighting, update_side_light, validate_profile,
 )
+from .device import BLUETOOTH_NAME, EFFECT_NAMES, KEY_SLOTS, RECEIVER_NAME, discover_devices, select_device
+from .music import MODES, NAMES, RECTS
 
 PORT = 8075
 HERE = Path(__file__).resolve().parent
@@ -419,7 +418,3 @@ def main():
         with server.keyboard.lock:
             server.keyboard.stop_music()
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

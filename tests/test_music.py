@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from mk75 import music, preview
-from mk75.cli import KEY_SLOTS
+from mk75.device import KEY_SLOTS
 
 
 def tone(frequency, amplitude=8000):

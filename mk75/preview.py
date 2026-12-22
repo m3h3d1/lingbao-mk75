@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Preview music modes without the keyboard: numbers in the terminal, pictures as PNG."""
 
 import argparse
@@ -11,7 +10,8 @@ import zlib
 from pathlib import Path
 
 from . import music
-from .cli import FRAME_GAP, KEY_SLOTS
+from .device import KEY_SLOTS
+from .player import FRAME_GAP
 
 WIDTH, HEIGHT, SHOTS = 640, 270, 6
 

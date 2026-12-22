@@ -1,16 +1,15 @@
 import contextlib
 import io
 import json
-import signal
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from mk75 import cli
+from mk75 import cli, device
 
 
-DISCOVER_DEVICES = cli.discover_devices
+DISCOVER_DEVICES = device.discover_devices
 
 
 class ProbeTests(unittest.TestCase):
@@ -44,12 +43,12 @@ class ProbeTests(unittest.TestCase):
     def test_selection_rejects_no_multiple_and_stale_devices(self):
         a, b = Path("/dev/hidraw1"), Path("/dev/hidraw2")
         with self.assertRaisesRegex(ValueError, "No matching"):
-            cli.select_device([], None)
+            device.select_device([], None)
         with self.assertRaisesRegex(ValueError, "Multiple matching"):
-            cli.select_device([(a, "one"), (b, "two")], None)
+            device.select_device([(a, "one"), (b, "two")], None)
         with self.assertRaisesRegex(ValueError, "rerun discovery"):
-            cli.select_device([(a, "one")], b)
-        self.assertEqual(cli.select_device([(a, "one"), (b, "two")], b), b)
+            device.select_device([(a, "one")], b)
+        self.assertEqual(device.select_device([(a, "one"), (b, "two")], b), b)
 
     def test_discovery_lists_settings_interfaces_only(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -65,8 +64,8 @@ class ProbeTests(unittest.TestCase):
                 entries.append(entry)
             with patch.object(Path, "glob", return_value=entries), contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(DISCOVER_DEVICES(), [
-                    (Path("/dev/hidraw1"), "Keyboard"), (Path("/dev/hidraw2"), cli.BLUETOOTH_NAME),
-                    (Path("/dev/hidraw3"), cli.RECEIVER_NAME),
+                    (Path("/dev/hidraw1"), "Keyboard"), (Path("/dev/hidraw2"), device.BLUETOOTH_NAME),
+                    (Path("/dev/hidraw3"), device.RECEIVER_NAME),
                 ])
 
     def test_stale_device_fails_even_for_discovery(self):
@@ -126,98 +125,6 @@ class ProbeTests(unittest.TestCase):
                 self.assertEqual(cli.main(args + [key, "006000"]), 0)
                 self.assertEqual(save.call_args.args[1:], (slot, (0, 96, 0)))
 
-    def test_music_pulse_streams_frames_and_restores_effect(self):
-        class Stream:
-            def __init__(self):
-                self.calls = 0
-            def read(self, _size):
-                self.calls += 1
-                if self.calls == 1:
-                    return b"\x00\x40" * 320
-                raise KeyboardInterrupt
-        class Process:
-            def __init__(self, *_args, **_kwargs):
-                self.stdout = Stream()
-            def terminate(self): pass
-            def wait(self): return 0
-        config = bytearray(128)
-        config[10] = 13
-        quiet = config.copy()
-        quiet[10] = 7
-        with (
-            patch.object(cli.subprocess, "Popen", Process),
-            patch.object(cli.subprocess, "run", return_value=type("Result", (), {"stdout": "sink0"})()),
-            patch.object(cli, "update_lighting") as update,
-            patch.object(cli, "read_config", return_value=quiet),
-            patch.object(cli.fcntl, "ioctl") as ioctl,
-        ):
-            device = object()
-            cli.music_pulse(device, config)
-        self.assertEqual(update.call_args_list[0].args, (device, config, None, None, 7))
-        self.assertEqual(update.call_args_list[1].args, (device, quiet, None, None, 13))
-        reports = [call.args[2] for call in ioctl.call_args_list]
-        self.assertEqual([report[:8] for report in reports], [
-            bytes.fromhex("06 08 00 00 01 00 05 00"),
-            bytes.fromhex("06 08 00 00 01 00 05 00"),
-        ])
-        self.assertEqual(reports[-1][8:13], bytes.fromhex("00 00 00 01 00"))
-
-    def test_second_interrupt_does_not_stop_the_restore(self):
-        config = bytearray(128)
-        config[10] = 13
-        restored = []
-
-        def update(_device, _config, _brightness, _speed, effect):
-            if effect == 13:
-                signal.raise_signal(signal.SIGINT)
-                restored.append(effect)
-
-        handler = signal.getsignal(signal.SIGINT)
-        with (
-            patch.object(cli.subprocess, "Popen"),
-            patch.object(cli.subprocess, "run"),
-            patch.object(cli, "update_lighting", update),
-            patch.object(cli, "read_config"),
-            patch.object(cli.fcntl, "ioctl"),
-        ):
-            with cli.host_audio(object(), config, bytes(3)):
-                raise KeyboardInterrupt
-        self.assertEqual(restored, [13])
-        self.assertIs(signal.getsignal(signal.SIGINT), handler)
-
-    def test_music_mode_spaces_frames_apart(self):
-        clock = [100.0]
-        sent = []
-
-        class Process:
-            def __init__(self, *_args, **_kwargs):
-                self.stdout = self
-                self.reads = 0
-            def read(self, size):
-                self.reads += 1
-                if self.reads > 10:
-                    raise KeyboardInterrupt
-                clock[0] += 0.02
-                return bytes(size)
-            def terminate(self): pass
-            def wait(self): return 0
-
-        config = bytearray(128)
-        config[10] = 7
-        with (
-            patch.object(cli.subprocess, "Popen", Process),
-            patch.object(cli.subprocess, "run"),
-            patch.object(cli, "update_lighting"),
-            patch.object(cli, "send_frame", lambda *_: sent.append(clock[0])),
-            patch.object(cli.time, "sleep"),
-            patch.object(cli.time, "monotonic", lambda: clock[0]),
-        ):
-            cli.music_mode(object(), config, 1)
-        # the last send is the closing blank frame
-        gaps = [later - earlier for earlier, later in zip(sent, sent[1:-1])]
-        self.assertTrue(gaps)
-        self.assertGreaterEqual(min(gaps), cli.FRAME_GAP - 1e-9)
-
     def test_side_options_pass_one_setting(self):
         with tempfile.TemporaryDirectory() as directory:
             node = Path(directory) / "hidraw1"
@@ -266,23 +173,23 @@ class ProbeTests(unittest.TestCase):
             node = Path(directory) / "hidraw1"
             node.touch()
             config = bytearray(128)
-            for name, write in (("MK75", None), (cli.BLUETOOTH_NAME, cli.wireless.write_config)):
+            for name, write in (("MK75", None), (device.BLUETOOTH_NAME, cli.wireless.write_config)):
                 with (
                     self.subTest(name),
                     patch.object(cli, "discover_devices", return_value=[(node, name)]),
                     patch.object(cli, "read_config", return_value=config),
                     patch.object(cli.wireless, "read_config", return_value=config),
                     patch.object(cli, "update_lighting", return_value=config) as lighting,
-                    patch.object(cli, "update_device", return_value=config) as device,
+                    patch.object(cli, "update_device", return_value=config) as settings,
                     contextlib.redirect_stdout(io.StringIO()),
                 ):
                     base = ["--device", str(node)]
                     self.assertEqual(cli.main([*base, "--set-effect-color", "red"]), 0)
                     self.assertEqual(lighting.call_args.args[1:], (config, None, None, None, write, 0))
                     self.assertEqual(cli.main([*base, "--set-sleep", "0"]), 0)
-                    self.assertEqual(device.call_args.args[1:], (config, 0, None, write))
+                    self.assertEqual(settings.call_args.args[1:], (config, 0, None, write))
                     self.assertEqual(cli.main([*base, "--set-debounce", "5"]), 0)
-                    self.assertEqual(device.call_args.args[1:], (config, None, 5, write))
+                    self.assertEqual(settings.call_args.args[1:], (config, None, 5, write))
 
     def test_remap_names_and_protected_keys(self):
         self.assertEqual(cli.KEY_CODES.keys(), cli.KEY_SLOTS.keys() - {"fn"})
@@ -305,7 +212,7 @@ class ProbeTests(unittest.TestCase):
                 for key, action in (("fn", "a"), ("fn", "default"), ("a", "fn"), ("nope", "off"), ("a", "nope")):
                     with self.assertRaises(SystemExit):
                         cli.main(["--remap", key, action])
-                discover.return_value = [(node, cli.RECEIVER_NAME)]
+                discover.return_value = [(node, device.RECEIVER_NAME)]
                 self.assertEqual(cli.main(["--remap", "a", "b"]), 1)
                 remap.assert_not_called()
 
@@ -330,7 +237,7 @@ class ProbeTests(unittest.TestCase):
                 self.assertEqual(restore.call_args.args[1:], (config, {"backup": 1}))
                 self.assertIn("Restored settings", output.getvalue())
                 restore.reset_mock()
-                discover.return_value = [(node, cli.BLUETOOTH_NAME)]
+                discover.return_value = [(node, device.BLUETOOTH_NAME)]
                 self.assertEqual(cli.main(["--restore", str(path)]), 1)
                 self.assertEqual(cli.main(["--backup", str(path) + "2"]), 1)
                 validate.side_effect = ValueError("bad")

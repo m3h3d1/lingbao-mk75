@@ -227,7 +227,9 @@ python3 probe.py --music-mode 1 --music-color 00ffff --music-brightness 2 --musi
 - [probe.py](probe.py) and [web.py](web.py) start the command line and the web page.
 - [mk75](mk75) holds the program:
   - [cable.py](mk75/cable.py) and [wireless.py](mk75/wireless.py) talk to the keyboard.
-  - [cli.py](mk75/cli.py) finds the keyboard and runs the command line.
+  - [device.py](mk75/device.py) finds the keyboard and names its keys and effects.
+  - [cli.py](mk75/cli.py) is the command line.
+  - [player.py](mk75/player.py) listens to desktop audio and sends music to the keyboard.
   - [music.py](mk75/music.py) builds the music mode frames, and [preview.py](mk75/preview.py) shows them without the keyboard.
   - [server.py](mk75/server.py) and [page.html](mk75/page.html) are the local web page.
 - [tests](tests) runs with `python3 -m unittest`, without a keyboard.

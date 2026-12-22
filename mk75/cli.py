@@ -1,108 +1,22 @@
-#!/usr/bin/env python3
 """Locate the MK75's vendor HID interface and manage its lighting."""
 
 import argparse
-import array
-import contextlib
 import fcntl
 import json
 import os
 import re
-import signal
-import subprocess
-import time
 from pathlib import Path
 
 from . import wireless
-from .music import MODES, NAMES, RATE, TICK, frame
 from .cable import (
     BRIGHTNESS_EFFECTS, COLOR_SLOTS, EFFECT_COLORS, EFFECT_MODES, SIDE_COLORS, SIDE_MODES,
     SLEEP_SECONDS, SPEED_EFFECTS, apply_profile, backup, describe_device, describe_lighting, describe_side_light,
     lighting_profile, read_battery, read_colors, read_config, read_key_map, remap_key, restore_backup, set_color, update_device,
     update_lighting, update_side_light, validate_backup, validate_profile,
 )
-
-FRAME_GAP = 0.05
-EFFECT_NAMES = {
-    0: "Off", 1: "Fixed on", 2: "Breathing", 3: "Rainbow", 4: "Flash away", 5: "Raindrops", 6: "Rainbow wheel",
-    7: "Ripples shining", 8: "Stars twinkle", 9: "Shadow disappear", 10: "Retro snake", 11: "Neon stream",
-    12: "Reaction", 13: "Sine wave", 14: "Retinue scanning", 15: "Rotating windmill", 16: "Colorful waterfall",
-    17: "Blossoming", 18: "Rotating storm", 21: "Key colors",
-}
-KEY_SLOTS = {
-    "esc": 0, "tab": 2, "caps lock": 3, "left shift": 4, "left ctrl": 5, "a": 9,
-    "backspace": 79, "enter": 81, "left alt": 17, "space": 35,
-    "right alt": 53, "right shift": 82, "right ctrl": 65,
-    "w": 14, "s": 15, "d": 21,
-    "up": 88, "left": 83, "down": 89, "right": 95,
-    "f1": 12, "f2": 18, "f3": 24, "f4": 30, "f5": 36, "f6": 42,
-    "f7": 48, "f8": 54, "f9": 60, "f10": 66, "f11": 72, "f12": 78,
-    "0": 61, "1": 7, "2": 13, "3": 19, "4": 25, "5": 31,
-    "6": 37, "7": 43, "8": 49, "9": 55,
-    "q": 8, "e": 20, "r": 26, "t": 32, "y": 38, "u": 44, "i": 50,
-    "o": 56, "p": 62, "f": 27, "g": 33, "h": 39, "j": 45, "k": 51,
-    "l": 57, "z": 10, "x": 16, "c": 22, "v": 28, "b": 34, "n": 40, "m": 46,
-    "-": 67, "=": 73, "[": 68, "]": 74, "\\": 80,
-    ";": 63, ",": 52, ".": 58, "/": 64, "`": 1, "'": 69,
-    "win": 11, "fn": 59, "delete": 91, "end": 92, "page up": 93, "page down": 94,
-}
-USAGES = {
-    **dict(zip("abcdefghijklmnopqrstuvwxyz1234567890", range(0x04, 0x28))),
-    "enter": 0x28, "esc": 0x29, "backspace": 0x2A, "tab": 0x2B, "space": 0x2C, "-": 0x2D, "=": 0x2E,
-    "[": 0x2F, "]": 0x30, "\\": 0x31, ";": 0x33, "'": 0x34, "`": 0x35, ",": 0x36, ".": 0x37, "/": 0x38,
-    "caps lock": 0x39, **{f"f{number}": 0x39 + number for number in range(1, 13)},
-    "page up": 0x4B, "delete": 0x4C, "end": 0x4D, "page down": 0x4E,
-    "right": 0x4F, "left": 0x50, "down": 0x51, "up": 0x52,
-}
-MODIFIERS = ("left ctrl", "left shift", "left alt", "win", "right ctrl", "right shift", "right alt")
-KEY_CODES = {
-    **{key: bytes((0, 0, 0, usage)) for key, usage in USAGES.items()},
-    **{key: bytes((0, 1 << bit, 0, 0)) for bit, key in enumerate(MODIFIERS)},
-}
-
-BLUETOOTH_ID = "0005:00003554:0000FA07"
-BLUETOOTH_NAME = "MK75 Bluetooth (3554:fa07)"
-RECEIVER_ID = "0003:00003554:0000FA09"
-RECEIVER_NAME = "MK75 2.4 GHz receiver (3554:fa09)"
-WIRELESS_NAMES = (BLUETOOTH_NAME, RECEIVER_NAME)
-
-
-def discover_devices():
-    matches = []
-    for entry in sorted(Path("/sys/class/hidraw").glob("hidraw*")):
-        device = entry / "device"
-        try:
-            properties = dict(
-                line.split("=", 1) for line in (device / "uevent").read_text().splitlines()
-            )
-            hid_id = properties.get("HID_ID")
-            if hid_id == BLUETOOTH_ID:
-                matches.append((Path("/dev") / entry.name, BLUETOOTH_NAME))
-                continue
-            if hid_id not in ("0003:0000258A:0000010C", RECEIVER_ID):
-                continue
-            interface = device.resolve().parent
-            if (interface / "bInterfaceNumber").read_text().strip() != "01":
-                continue
-        except FileNotFoundError:
-            continue
-        name = RECEIVER_NAME if hid_id == RECEIVER_ID else properties.get("HID_NAME", "MK75 candidate")
-        matches.append((Path("/dev") / entry.name, name))
-    return matches
-
-
-def select_device(matches, selected):
-    if selected is not None:
-        for node, _name in matches:
-            if node == selected:
-                return node
-        raise ValueError(f"{selected}: device is not currently discovered; rerun discovery after reconnecting")
-    if not matches:
-        raise ValueError("No matching HID interface found; check the cable, Bluetooth or receiver and rerun discovery")
-    if len(matches) > 1:
-        paths = ", ".join(str(node) for node, _name in matches)
-        raise ValueError(f"Multiple matching devices found ({paths}); select one with --device")
-    return matches[0][0]
+from .device import EFFECT_NAMES, KEY_CODES, KEY_SLOTS, WIRELESS_NAMES, discover_devices, select_device
+from .music import MODES, NAMES
+from .player import music_mode, music_pulse
 
 
 def parse_profile(path, parser, validate=validate_profile):
@@ -118,82 +32,6 @@ def parse_profile(path, parser, validate=validate_profile):
     except (OSError, ValueError) as error:
         parser.error(f"invalid file {path}: {error}")
     return profile
-
-
-def send_frame(device, payload):
-    report = bytearray(520)
-    report[:8] = bytes.fromhex("06 08 00 00 01 00") + len(payload).to_bytes(2, "little")
-    report[8:8 + len(payload)] = payload
-    fcntl.ioctl(device, 0xC2084806, report)
-
-
-@contextlib.contextmanager
-def host_audio(device, config, off, *options):
-    """Capture desktop audio with the built-in effect off, then restore it."""
-    original_effect = config[10]
-    process = None
-
-    def read(size):
-        samples = process.stdout.read(size)
-        if not samples:
-            raise ValueError("Audio capture stopped")
-        return samples
-
-    try:
-        update_lighting(device, config, None, None, 7)
-        time.sleep(0.4)  # the firmware repaints after a config write
-        sink = subprocess.run(
-            ["pactl", "get-default-sink"], check=True, capture_output=True, text=True
-        ).stdout.strip()
-        process = subprocess.Popen(
-            ["parec", f"--device={sink}.monitor", "--format=s16le", *options],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        )
-        yield read
-    except KeyboardInterrupt:
-        pass
-    finally:
-        handler = signal.signal(signal.SIGINT, signal.SIG_IGN)
-        if process is not None:
-            process.terminate()
-            process.wait()
-        time.sleep(0.5)  # writing while Ctrl+C is still held stalls typing
-        try:
-            send_frame(device, off)
-        finally:
-            if original_effect != 7:
-                update_lighting(device, read_config(device), None, None, original_effect)
-            signal.signal(signal.SIGINT, handler)
-
-
-def music_pulse(device, config):
-    with host_audio(device, config, bytes((0, 0, 0, 1, 0)), "--rate=8000", "--channels=1") as read:
-        while True:
-            samples = read(800)  # 50 ms per frame
-            peak = max(
-                (abs(int.from_bytes(samples[i:i + 2], "little", signed=True))
-                 for i in range(0, len(samples) - 1, 2)),
-                default=0,
-            )
-            send_frame(device, bytes((min(255, peak // 128), 0, 0, 1, 0)))
-
-
-def music_mode(device, config, number, color=None, brightness=4, gentle=False, show=False):
-    mode = MODES[number](KEY_SLOTS)
-    mode.style(color, brightness, gentle)
-    options = (f"--rate={RATE}", "--channels=2", "--latency-msec=20")
-    with host_audio(device, config, frame({}), *options) as read:
-        sent = 0.0
-        pending = None
-        while True:
-            left = array.array("h", read(TICK * 4))[::2]
-            pending = mode.tick(left) or pending
-            # Frames closer than 45 ms apart make the keyboard drop key presses.
-            if pending and time.monotonic() - sent >= FRAME_GAP:
-                send_frame(device, pending)
-                if show:
-                    print("frame", pending.hex(), flush=True)
-                sent, pending = time.monotonic(), None
 
 
 def main(argv=None):
@@ -401,7 +239,3 @@ def main(argv=None):
     print(describe_side_light(config))
     print(describe_device(config))
     return 0
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
