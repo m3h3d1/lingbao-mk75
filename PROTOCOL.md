@@ -117,3 +117,11 @@ Further static tracing of `OemDrv.exe` separates the two operations:
 ### Effect 21 catalog entry
 
 The MK75 INI lists `LedOpt19=21,0,0,0,0,0,0`, and the English translation for `tc_kb_led21` is empty. The Windows driver therefore exposes no name or enabled controls for this entry. Keep effect 21 out of the Linux control range until separate device evidence shows that it is selectable.
+
+### User manual observations
+
+The supplied [MK75 user manual](../lingbao%20mk75%20manual.pdf) documents 16 built-in main-key RGB modes plus Off, selected by Fn + backslash. It describes driver-assisted music lighting with 10 selectable submodes and custom colors. It also says some dynamic modes may ignore color changes. These are user-facing claims and do not establish which Linux HID command implements them.
+
+The manual describes decorative side lighting separately. Fn + Right Alt changes side-light brightness, Fn + Right Ctrl changes side-light speed, Fn + /? changes its color, and Fn + Right Shift changes its mode. The current Linux utility only addresses the wired configuration interface used for main lighting. Side-light commands and their reports remain unverified.
+
+The manual lists 81 keys plus a knob. The wired key-map response has populated slots through 95, including gaps. Keep raw slot numbering until the LED mapping is visually checked. The manual's built-in count (16 plus Off) also differs from the Windows driver list of effects 1–18 plus Self-define and Off, so retain those as separate catalogs pending a hardware comparison.

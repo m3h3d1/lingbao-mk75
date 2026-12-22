@@ -4,7 +4,7 @@ The wired Python utility switches between effects 1–18. Brightness and speed w
 
 ## Next milestone: visible per-key lighting
 
-The wired MK75 accepts and returns saved colors using commands `0x06` and `0x86`. With effect 4 selected, slot 0 read back as green, but the user saw Esc continue showing the same effect as the other keys. Reading 378 bytes returned a prefix of the 384-byte table. The render mode, any preview command, and the physical LED mapping are still open.
+The wired MK75 accepts and returns saved colors using commands `0x06` and `0x86`. With effect 4 selected, slot 0 read back as green, but the user saw Esc continue showing the same effect as the other keys. Reading 378 bytes returned a prefix of the 384-byte table. The render mode, any preview command, and the physical LED mapping are still open. The supplied manual describes 16 built-in main-key modes plus Off, driver music modes, custom colors, and a separate side-light zone. Those claims are documented in [protocol notes](PROTOCOL.md#user-manual-observations).
 
 1. **Trace Preview and Apply separately.** Static tracing shows the 378-byte path builds three 126-byte channel planes and sends one `0x06` device operation per configured group. The color code runs under update flags `0x10` and `0x20`; `0x10` is gated by active effect 18 on this model. The seven-byte `0x08` operation uses the same 520-byte Feature report builder, but its UI meaning is unresolved. See [protocol notes](PROTOCOL.md#custom-color-apply-path). Confirm the UI entry points and flag sources before reusing either operation.
 2. **Run one reversible visual test.** Pending a confirmed per-key command. Capture current configuration and saved palette, then apply one traced change to a known slot while someone watches. Record the intended key, neighboring LEDs, and typing behavior. Restore the mode and colors and verify by readback.
@@ -35,7 +35,9 @@ Steps 2–4 depend on the reversible visual test above. If it fails, record the 
 | Task | Done when |
 | --- | --- |
 | Publish the wired effect catalog | Match IDs and names against `LedOpt` and the shipped translations. List the controls verified for each effect and distinguish settings readback from visible behavior. |
-| Verify visible behavior and persistence | On the wired MK75, observe effect selection, brightness, speed, and Off where supported. Compare effect and speed before and after a controlled reconnect, check normal typing, and restore the starting configuration. |
+| Verify visible behavior and persistence | On the wired MK75, observe effect selection, brightness, speed, and Off where supported. Compare the 16 hardware shortcut modes to the driver's catalog, check normal typing, and compare effect and speed before and after reconnect. Restore the starting configuration. |
+| Check driver music modes | Identify the report or settings for the 10 music submodes. Verify each only if the interface and audio behavior are understood. Record whether host audio input is required. |
+| Check side lighting | Identify the separate side-light report and verify mode, color, brightness, and speed independently from main-key lighting. Confirm that updates preserve main-key settings. |
 | Harden device selection | Look for a read-only identifier that distinguishes the MK75 from other models using `258a:010c`. Verify what happens with multiple matches or a stale device path after reconnect. Require an explicit device path for writes. |
 | Handle common failures | Check permission errors, disconnects during an operation, short or unexpected replies, and two utility processes targeting one device. Errors identify the failed operation, and writes stay serialized through readback. |
 | Document Linux setup | Add a connect, detect, read, and write walkthrough. Check the instructions after reconnecting and document the narrowest access rule the verified device identifiers support. |
