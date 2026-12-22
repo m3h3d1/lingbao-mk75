@@ -119,6 +119,10 @@ class WebTests(unittest.TestCase):
         self.assertEqual(self.keyboard.writes, [])
         self.assertEqual(self.server.server_address[0], "127.0.0.1")
 
+    def test_effects_the_windows_app_hides_are_not_offered(self):
+        self.assertEqual([effect["id"] for effect in web.PAGE_DATA["effects"]],
+                         [0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 15, 16, 17, 21])
+
     def test_lighting_and_side_changes(self):
         self.start()
         status, state = self.request("/api/state")

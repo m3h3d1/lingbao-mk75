@@ -33,11 +33,13 @@ HERE = Path(__file__).resolve().parent
 PROFILES = Path.home() / ".config/lingbao-mk75/profiles"
 LINKS = {BLUETOOTH_NAME: "bluetooth", RECEIVER_NAME: "receiver"}
 
+HIDDEN_EFFECTS = {6, 9, 14, 18}  # LedMask in the Windows app hides these for the MK75
+
 PAGE_DATA = {
     "effects": [
         {"id": effect, "name": EFFECT_NAMES[effect], "brightness": effect in BRIGHTNESS_EFFECTS,
          "speed": effect in SPEED_EFFECTS, "color": effect in COLOR_EFFECTS}
-        for effect in EFFECT_MODES
+        for effect in EFFECT_MODES if effect not in HIDDEN_EFFECTS
     ],
     "colors": EFFECT_COLORS,
     "sideModes": SIDE_MODES,

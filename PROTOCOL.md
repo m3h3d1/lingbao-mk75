@@ -88,7 +88,7 @@ Brightness and speed also passed full USB readback on effects 2, 3, 5, 6, 8–12
 
 ### Catalog and profiles
 
-The first field in each `Dev/kb/MK75/KB.ini` entry `LedOptN` is the device effect ID. The name is `tc_kb_ledN` with the same N: the driver builds these keys with a counter at `0x42ebc0` and `0x455300`. Row 19 (ID 21) is Self-define and row 20 (ID 0) is Off. An earlier version used the second field, an animation number, and so gave most effects the wrong name. A driver name alone does not establish visible behavior.
+The first field in each `Dev/kb/MK75/KB.ini` entry `LedOptN` is the device effect ID. The name is `tc_kb_ledN` with the same N: the driver builds these keys with a counter at `0x42ebc0` and `0x455300`. Row 19 (ID 21) is Self-define and row 20 (ID 0) is Off. An earlier version used the second field, an animation number, and so gave most effects the wrong name. A driver name alone does not establish visible behavior. `LedMask=0x22120` hides rows 6, 9, 14 and 18 (bits count from 0). The user saw that these four names do not match the keyboard and that the others do.
 
 The wired profile test saved effect 7, loaded effect 15 with brightness 3 and speed 0, and saw only offsets `0x0a`, `0x56`, and `0x57` change. Reloading the original levels for effect 15 and then the saved effect 7 restored all 128 configuration bytes and 384 palette bytes. Profile version 1 stores one active effect and its supported levels.
 

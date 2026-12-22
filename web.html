@@ -433,7 +433,6 @@ function effectLight(key, time, now) {
       const behind = fract(fall) * 10 - 1 - key.row;
       return [color(chance(column + Math.floor(fall) * 31) * 360), behind >= 0 ? fade(1 - behind / 3) : 0];
     }
-    case 6: return flow(turn - time * 70);
     case 7: {
       const [strength, from] = strongest(speed, now, (at, age) =>
         fade(1 - Math.abs((Math.abs(key.cx - at.cx) + Math.abs(key.cy - at.cy)) / 36 - age * 8) / 1.4) * fade(1.4 - age * .7));
@@ -443,7 +442,6 @@ function effectLight(key, time, now) {
       const cycle = time * .7 + chance(key.slot), turnNumber = Math.floor(cycle), seed = key.slot * 7.3 + turnNumber * 3.1;
       return [color(chance(seed + 9) * 360), chance(seed) < .32 ? Math.sin(Math.PI * fract(cycle)) : 0];
     }
-    case 9: return [color(key.u * 300), 1 - strongest(speed, now, (at, age) => at === key ? fade(1.3 - age) : 0)[0]];
     case 10: {
       const behind = time * 14 % (keys.length + 25) - key.path;
       return [color(key.path * 6), behind >= 0 && behind < 25 ? 1 - behind / 32 : 0];
@@ -454,23 +452,18 @@ function effectLight(key, time, now) {
       const height = .5 + .42 * Math.sin(2 * Math.PI * (key.u * 1.3 - time * .35));
       return [color(key.u * 300 - time * 30), fade(1.1 - Math.abs(key.v - height) / .3)];
     }
-    case 14: return [color(time * 40), fade(1.1 - Math.abs(key.u - Math.abs(time * .5 % 2 - 1)) / .18)];
     case 15: {
       const blade = turn - time * 70;
       return [hue(Math.round(blade / 90) * 90), .1 + .9 * wave(blade * 4) ** 1.5];
     }
     case 16: return [hue(key.row * 45 + key.u * 40 - time * 110), 1];
     case 17: return [hue(key.distance * 1.1 - time * 110), 1];
-    case 18: {
-      const spiral = turn * 2 + key.distance * 1.4 - time * 160;
-      return [color(spiral / 2), .15 + .85 * wave(spiral)];
-    }
     default: return [[0, 0, 0], 0];
   }
 }
 const SPEEDS = [.45, .7, 1, 1.4, 2];
 const level = (brightness) => brightness == null ? 1 : brightness ? .4 + .15 * brightness : 0;
-const REACTIVE = [4, 7, 9, 12];
+const REACTIVE = [4, 7, 12];
 
 function fromHex(hex) {
   const color = rgb(hex), strength = Math.max(...color) / 255;
@@ -565,7 +558,7 @@ function draw() {
   const [showing, about] = busy ? ["", ""] : tab === "keys" ? ["Key colors", "Colors are softer here than on the keyboard"]
     : state.music ? [data.music[state.music - 1], "Live from your keyboard"]
     : tab === "music" ? [data.music[mode - 1], "Preview with a test sound"]
-    : [effect.name, REACTIVE.includes(state.effect) ? "Press some keys to see it react" : ""];
+    : [effect.name ?? "Effect not offered for the MK75", REACTIVE.includes(state.effect) ? "Press some keys to see it react" : ""];
   $("#showing").textContent = showing || "";
   $("#about").textContent = about;
   if (busy) return;

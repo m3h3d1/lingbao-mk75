@@ -58,6 +58,8 @@ python3 web.py
 
 This opens `http://127.0.0.1:8075` with effects, side lights, key colors, music modes, profiles, sleep time and backups. Press Ctrl+C in the terminal to stop it; music stops too and your effect comes back. It needs nothing beyond Python and works offline in any modern browser. Only this computer can open the page.
 
+The page leaves out effects 6, 9, 14 and 18. The Windows app hides them for the MK75, and their names do not match what the keyboard shows.
+
 The keyboard picture imitates the current effect. In a music mode it shows the lights actually being sent, and before you start one it plays a test sound through the same code.
 
 Key colors work over the cable and the 2.4 GHz receiver, but not Bluetooth. Music needs the cable. With several connections plugged in, add `--device /dev/hidrawN`. Backups need the cable. Profiles saved on the page are files in `~/.config/lingbao-mk75/profiles`, which `--load-profile` can also read. Remapping and debounce are only on the command line.
