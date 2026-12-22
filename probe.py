@@ -23,9 +23,20 @@ EFFECT_NAMES = {
     18: "Unlabeled (tc_kb_led29)", 21: "Custom colors (verified on MK75)",
 }
 KEY_SLOTS = {
-    "esc": 0, "a": 9, "f1": 12, "enter": 81, "space": 35,
+    "esc": 0, "tab": 2, "caps lock": 3, "left shift": 4, "left ctrl": 5, "a": 9,
+    "backspace": 79, "enter": 81, "left alt": 17, "space": 35,
+    "right alt": 53, "right shift": 82, "right ctrl": 65,
     "w": 14, "s": 15, "d": 21,
     "up": 88, "left": 83, "down": 89, "right": 95,
+    "f1": 12, "f2": 18, "f3": 24, "f4": 30, "f5": 36, "f6": 42,
+    "f7": 48, "f8": 54, "f9": 60, "f10": 66, "f11": 72, "f12": 78,
+    "0": 61, "1": 7, "2": 13, "3": 19, "4": 25, "5": 31,
+    "6": 37, "7": 43, "8": 49, "9": 55,
+    "q": 8, "e": 20, "r": 26, "t": 32, "y": 38, "u": 44, "i": 50,
+    "o": 56, "p": 62, "f": 27, "g": 33, "h": 39, "j": 45, "k": 51,
+    "l": 57, "z": 10, "x": 16, "c": 22, "v": 28, "b": 34, "n": 40, "m": 46,
+    "-": 67, "=": 73, "[": 68, "]": 74, "\\": 80,
+    ";": 63, ",": 52, ".": 58, "/": 64, "`": 1,
 }
 
 WIRELESS_IDS = {
@@ -136,7 +147,7 @@ def main(argv=None):
     operation.add_argument("--read-key-map", action="store_true", help="show populated matrix slots and raw key entries")
     operation.add_argument("--read-colors", action="store_true", help="show saved RGB values by slot")
     operation.add_argument("--set-color", nargs=2, metavar=("KEY", "RRGGBB"),
-                           help="set a slot, Esc, A, F1, Enter, WASD, an arrow, or Space in custom mode 21 or storage mode 4")
+                           help="set a named key or numeric slot in custom mode 21 or storage mode 4")
     operation.add_argument("--set-brightness", type=int, choices=range(5), metavar="0–4")
     operation.add_argument("--set-speed", type=int, choices=range(5), metavar="0–4")
     operation.add_argument("--set-effect", type=int, choices=EFFECT_MODES)
@@ -171,7 +182,7 @@ def main(argv=None):
                 slot = int(slot_text)
             color = bytes.fromhex(color_text)
         except ValueError:
-            parser.error("--set-color requires a supported key name or decimal slot and six RGB hex digits")
+            parser.error("--set-color requires a supported key name or numeric slot and six RGB hex digits")
         if not 0 <= slot < COLOR_SLOTS or len(color_text) != 6 or len(color) != 3:
             parser.error("--set-color requires slot 0–125 and six RGB hex digits")
 

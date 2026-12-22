@@ -54,7 +54,7 @@ python3 probe.py --device "$device" --read-config
 
 ## Per-key lighting
 
-Select custom mode 21 to display the saved palette. Save a backup in this mode before editing colors. Confirmed names include `Esc`, `A`, `W`, `S`, `D`, `F1`, `Enter`, `Space`, and `up`, `down`, `left`, `right` for arrow keys. Names ignore case. Numeric populated slots from `--read-key-map` also work. A color of `000000` turns that key off.
+Select custom mode 21 to display the saved palette. Save a backup in this mode before editing colors. The CLI names all letters, digits, F1–F12, common punctuation, modifiers, and arrow keys. Names ignore case. Numeric populated slots from `--read-key-map` also work. A color of `000000` turns that key off.
 
 ```sh
 python3 probe.py --device "$device" --set-effect 21
@@ -66,7 +66,7 @@ python3 probe.py --device "$device" --set-color Enter 0000ff
 python3 probe.py --device "$device" --set-color 35 600000
 ```
 
-The tested keyboard showed green Esc (0), blue A (9), purple F1 (12), and red Space (35). Other colors stay unchanged. Restore the palette with `python3 probe.py --device "$device" --load-profile colors.json`, then reselect the original effect. Persistence across reconnect is untested.
+Visual checks confirmed Esc, A, F1, Enter, Space, WASD, and the arrow keys. Other colors stay unchanged. Restore the palette with `python3 probe.py --device "$device" --load-profile colors.json`, then reselect the original effect.
 
 The Windows label Self-define (4) also allows saving colors, but it did not display individual colors in testing. Older versions decoded green and blue at incorrect offsets. Read the current colors again before editing.
 
