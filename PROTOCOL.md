@@ -104,6 +104,8 @@ The Windows matrix matches USB slot records at 0 (Esc), 9 (A), 12 (F1), 14 (W), 
 
 Byte 2 of the `0x83` request selects the layer. The driver loops over layers 0–3 (`0x49bdb3`), and each returned a stable 512-byte block ending in `5a a5`. The tested keyboard has 91 entries on layer 0, 41 on layer 1 (Fn), and none on layers 2 and 3. Layer 4 returned changing data without the end marker, so it is not a layer. Reading them left settings and colors unchanged.
 
+Command `0x03` writes one layer with the same header as the read: `06 03 LL 00 01 00 00 02`, then 512 bytes. The driver does this at `0x4991b0` and `0x49be19`, waiting 50 ms between layers. All four layers were written back unchanged and matched on readback.
+
 ### Custom-color apply path
 
 The Windows UI marks a group dirty when selecting custom mode at `0x430604` (update mask `0x12`). Changing a color at `0x4308dc` sets the group bit and queues `0x10` at `0x43091b`. Apply at `0x4312f3` uses `0x52` for the custom entry. At `0x49bfda` the device writer tests `0x20` or `0x10` with a matching custom index, then checks the dirty group. It sends colors before configuration when both change.

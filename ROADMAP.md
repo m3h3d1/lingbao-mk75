@@ -9,7 +9,6 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 | Feature | What it does | What is known |
 | --- | --- | --- |
 | Any RGB color for effects | Goes beyond the 7 fixed colors | Separate 512-byte table: read `0x8a`, write `0x0a`. One report says reading it right after a settings write turns the lights off [1] |
-| Key map restore | Puts back a key map saved by `--backup` | Needed before key remapping. The map is saved, but writing it has not been tried |
 | Key colors over the receiver | Sets key colors without the cable | Listed as working on the F75 [2][3] |
 | Music over wireless | Runs music modes without the cable | Works on the F75 at lower frame rates, with simpler effects over Bluetooth [4] |
 | Battery level | Shows the charge | One MK75 project supports it [5]. The Windows profile hides it (`ShowPower=0`) |
@@ -19,7 +18,7 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 
 | Feature | What it does | What is known |
 | --- | --- | --- |
-| Key remapping | Changes, swaps or disables keys, including the Fn layer | We can read the key map (`0x83`). Writing is `0x03` [1] |
+| Key remapping | Changes, swaps or disables keys, including the Fn layer | We can read the key map (`0x83`). Writing whole layers back works. Changing a key has not been tried |
 | Macros | Stores key sequences on the keyboard | Write `0x05` [1]. An MK75 developer first held this back as unverified [1], but now lists it as supported [5] |
 
 ### 3. Optional
@@ -44,9 +43,8 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 
 ## Suggested order
 
-1. Key map restore
-2. Key remapping
-3. Macros
+1. Key remapping
+2. Macros
 
 ## Safety rules
 

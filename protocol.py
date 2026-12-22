@@ -48,6 +48,11 @@ def read_key_layer(device, layer):
     return response[8:]
 
 
+def write_key_layer(device, layer, data):
+    report = bytearray((0x06, 0x03, layer, 0, 1, 0, 0, 2)) + data
+    _write_verified(device, report, lambda d: read_key_layer(d, layer), data, f"Key layer {layer}", "--read-key-map")
+
+
 def read_key_map(device):
     layer = read_key_layer(device, 0)
     entries = {}
@@ -338,13 +343,9 @@ def validate_backup(data):
 
 
 def restore_backup(device, config, data):
-    """Restore settings and key colors. Return them and whether the key map matches the backup."""
     validate_backup(data)
     if config[CONNECTION] != 0:
         raise ValueError("The keyboard did not return cable settings")
-    same_keys = all(
-        read_key_layer(device, layer).hex() == saved for layer, saved in enumerate(data["key_map"])
-    )
     table = _read_color_table(device)
     updated = bytearray.fromhex(data["colors"])
     updated[378:] = table[378:]
@@ -353,7 +354,10 @@ def restore_backup(device, config, data):
     settings = bytearray.fromhex(data["settings"])
     if settings != config:
         config = _write_config(device, settings)
-    return config, same_keys
+    for layer, saved in enumerate(map(bytes.fromhex, data["key_map"])):
+        if read_key_layer(device, layer) != saved:
+            write_key_layer(device, layer, saved)
+    return config
 
 
 def describe_lighting(config):

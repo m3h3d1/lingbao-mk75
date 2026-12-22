@@ -205,7 +205,7 @@ def main(argv=None):
     operation.add_argument("--backup", type=Path, metavar="FILE",
                            help="save all settings, key colors and the key map to a new JSON file")
     operation.add_argument("--restore", type=Path, metavar="FILE",
-                           help="restore settings and key colors from a backup (not the key map)")
+                           help="restore settings, key colors and the key map from a backup")
     operation.add_argument("--music-pulse", action="store_true", help="pulse Esc from host audio until Ctrl-C")
     operation.add_argument("--music-mode", type=int, choices=list(MODES),
                            metavar="N",
@@ -347,10 +347,8 @@ def main(argv=None):
                 config = apply_profile(device, config, profile)
             elif saved_backup is not None:
                 operation_name = "restore"
-                config, same_keys = restore_backup(device, config, saved_backup)
-                print("Restored settings and key colors.")
-                if not same_keys:
-                    print("The key map differs from the backup and was not changed.")
+                config = restore_backup(device, config, saved_backup)
+                print("Restored settings, key colors and the key map.")
             elif side_write:
                 operation_name = "side-light update"
                 config = update_side_light(device, config, **side, write=wireless.write_config if cableless else None)

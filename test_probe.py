@@ -301,7 +301,7 @@ class ProbeTests(unittest.TestCase):
                 patch.object(probe, "read_config", return_value=config),
                 patch.object(probe, "backup", return_value={"backup": 1}),
                 patch.object(probe, "validate_backup") as validate,
-                patch.object(probe, "restore_backup", return_value=(config, False)) as restore,
+                patch.object(probe, "restore_backup", return_value=config) as restore,
                 contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()),
             ):
                 self.assertEqual(probe.main(["--backup", str(path)]), 0)
@@ -309,7 +309,7 @@ class ProbeTests(unittest.TestCase):
                 self.assertEqual(probe.main(["--backup", str(path)]), 1)
                 self.assertEqual(probe.main(["--restore", str(path)]), 0)
                 self.assertEqual(restore.call_args.args[1:], (config, {"backup": 1}))
-                self.assertIn("key map differs", output.getvalue())
+                self.assertIn("Restored settings", output.getvalue())
                 restore.reset_mock()
                 discover.return_value = [(node, probe.BLUETOOTH_NAME)]
                 self.assertEqual(probe.main(["--restore", str(path)]), 1)

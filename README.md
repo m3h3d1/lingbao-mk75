@@ -102,9 +102,9 @@ python3 probe.py --backup backup.json
 python3 probe.py --restore backup.json
 ```
 
-A backup holds all settings, all key colors and the full key map including the Fn layers. It needs the cable and never overwrites a file. Restoring puts back the settings and key colors. It does not write the key map; it only tells you if the map differs from the backup. The effect color table and macros are not saved, and this tool never changes them.
+A backup holds all settings, all key colors and the full key map including the Fn layers. It needs the cable and never overwrites a file. Restoring puts all of these back, writing only the parts that differ and checking each one. The effect color table and macros are not saved, and this tool never changes them.
 
-Restore a backup only to the keyboard it came from. If a restore stops partway, run it again. [Profiles](#profiles-and-a-reversible-usb-check) are smaller: they save one lighting look.
+Restore a backup only to the keyboard it came from: a key map from another model could stop keys working. Keep a second keyboard within reach. If a restore stops partway, run it again. [Profiles](#profiles-and-a-reversible-usb-check) are smaller: they save one lighting look.
 
 ## Profiles and a reversible USB check
 

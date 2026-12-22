@@ -99,7 +99,7 @@ class ProtocolTests(unittest.TestCase):
         config[0x13] = 7
         self.assertNotIn("side", protocol.lighting_profile(config))
 
-    def test_backup_restores_settings_and_colors_but_never_the_key_map(self):
+    def test_backup_restores_only_what_changed(self):
         config = bytearray(128)
         config[10], config[-2:] = 12, b"\x5a\xa5"
         table = bytearray(range(128)) * 3
@@ -109,8 +109,11 @@ class ProtocolTests(unittest.TestCase):
         commands = []
 
         def ioctl(_device, _request, report):
-            commands.append(report[1])
-            if report[1] == 0x04:
+            commands.append((report[1], report[2]))
+            self.assertEqual(len(report), 520)
+            if report[1] == 0x03:
+                layers[report[2]] = report[8:]
+            elif report[1] == 0x04:
                 current["config"] = report[8:136]
             elif report[1] == 0x06:
                 current["table"] = report[8:386] + current["table"][378:]
@@ -123,18 +126,18 @@ class ProtocolTests(unittest.TestCase):
             patch.object(protocol.time, "sleep"),
         ):
             data = json.loads(json.dumps(protocol.backup(None)))
-            self.assertEqual(protocol.restore_backup(None, config, data), (config, True))
+            self.assertEqual(protocol.restore_backup(None, config, data), config)
             self.assertEqual(commands, [])
 
             changed = bytearray(config)
             changed[10] = 13
             current.update(config=changed, table=bytearray(384))
             layers[1][0] = 8
-            restored, same_keys = protocol.restore_backup(None, changed, data)
-            self.assertEqual(commands, [0x06, 0x04])
+            restored = protocol.restore_backup(None, changed, data)
+            self.assertEqual(commands, [(0x06, 0), (0x04, 0), (0x03, 1)])
             self.assertEqual(restored, config)
             self.assertEqual(current["table"], table[:378] + bytes(6))
-            self.assertFalse(same_keys)
+            self.assertEqual([layer.hex() for layer in layers], data["key_map"])
 
             commands.clear()
             wireless = bytearray(config)
