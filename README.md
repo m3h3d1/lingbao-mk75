@@ -36,7 +36,7 @@ python3 probe.py --device /dev/hidraw2 --set-effect 4
 python3 probe.py --device /dev/hidraw2 --set-color 0 004000
 ```
 
-The utility verifies the entire saved color table after writing. The physical LED associated with each slot still needs visual confirmation.
+The utility verifies the entire saved color table after writing. On the tested MK75, slot 0 read back as green while Esc continued showing the same effect as the other keys. Visible per-key color control still needs verification.
 
 ## Project files
 

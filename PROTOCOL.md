@@ -82,7 +82,7 @@ Effect 18 also passed live tests. Brightness at `0x5c` and speed in the high nib
 
 Effects 1 and 12 both reported mode byte `0`. Switching `12 → 1 → 12` passed full readback. On effect 1, brightness at `0x3a` changed from 4 to 3 and back to 4, with full readback matching both writes. The starting effect 12 configuration was restored. The utility currently enables selection only for effect 12 and selection plus brightness for effect 1. Visual verification is pending.
 
-The loader stores `GaoshouIndex` at device configuration offset `0x2ea4` (store at `0x4129d8`). The serializer compares the active effect index to that value at `0x49b757` and writes the equality flag to configuration byte `0x09` at `0x49b764`. The MK75 sets `GaoshouIndex=18`. Selecting every effect from 1 through 18 passed full USB readback with this mapping. Effect 13 brightness and speed each passed `4 → 3 → 4` readback. The starting configuration was restored byte for byte. Effect 21 and visual verification for the newly added effects remain open.
+The loader stores `GaoshouIndex` at device configuration offset `0x2ea4` (store at `0x4129d8`). The serializer compares the active effect index to that value at `0x49b757` and writes the equality flag to configuration byte `0x09` at `0x49b764`. The MK75 sets `GaoshouIndex=18`. Selecting every effect from 1 through 18 passed full USB readback with this mapping. Effect 13 brightness and speed each passed `4 → 3 → 4` readback. The starting effect 15 configuration was restored byte for byte. Effect 21's disabled catalog entry is documented below; visual verification for the effects remains open.
 
 Brightness and speed also passed full USB readback on effects 2, 3, 5, 6, 8–12, 14, and 16. Each setting was changed by one step and restored. The starting effect 15 configuration was restored byte for byte. Effects 4 (Self-define) and 7 (Off) support selection only, and effect 1 supports selection and brightness. Visual confirmation is tracked separately from settings readback.
 
@@ -93,3 +93,27 @@ Brightness and speed also passed full USB readback on effects 2, 3, 5, 6, 8–12
 The color-table reader in `OemDrv.exe` sets command `0x86` at `0x499a24`. The wired MK75 accepted `06 86 00 00 01 00 80 01` and returned a 392-byte reply. The 384-byte payload is exposed by `--read-colors` as 128 RGB entries, using the separate channel planes documented for the related wired protocol. The lighting configuration matched before and after this query. The channel interpretation and slot-to-LED mapping still need visual confirmation on the MK75. [Related color protocol](https://github.com/SibteProf/keylux/blob/main/docs/PROTOCOL.md#three-colour-paths)
 
 With effect 4 active, a 520-byte Feature report starting with `06 06 00 00 01 00 80 01` updated the saved color table. Slot 0 changed from `#ff0000` to `#004000` and every other slot matched the baseline. The full color table and original effect were restored and verified by readback.
+
+A read-only comparison matched the Windows MK75 layout and the hardware key matrix at slots 0 (Esc), 9 (A), 12 (F1), 35 (Space), 81 (Enter), and 95 (Right Arrow). With effect 4 active, saved color slot 0 read back as `#004000` after the user ran the command. The matrix and configuration reads do not establish which physical LED rendered that color.
+
+The user observed that Esc continued showing the same effect as the other keys with effect 4 and saved slot 0 set to green. This verifies storage only. The next trace is to follow the Windows per-key preview or apply action to determine which conditions cause the device to render the saved table. The executable has a separate path at `0x49a360` that passes command `0x08` to the report builder. Its relationship to the MK75 preview is still unverified. Keep writes addressed by numerical slot until rendering and the physical LED mapping are established.
+
+Another Windows lighting path at `0x49c190` calls device method slot `0x74` with 378 bytes. For the MK75 method table, that slot resolves to `0x4998a0`, which uses command `0x06` when it handles the call directly. On the wired keyboard, reading 378 bytes via `0x86` returned the first 378 bytes of the existing 384-byte table exactly. The shorter read does not repack the channels. This rules out interpreting a successful short read as evidence of a different color layout. The configuration was identical before and after the comparison.
+
+The 378-byte send is conditional. At `0x49bfda–0x49c006`, the app compares its active effect index with `GaoshouIndex` (18 on the MK75). It enters the color-group writer when the update mask has bit `0x20`, or when bit `0x10` is set and the index matches. The code around `0x49c14d` treats its outgoing buffer as three planes spaced 126 bytes apart. This is evidence about the Windows write buffer, independent of how the device returns stored data.
+
+The operation at `0x49a360` passes a seven-byte payload for command `0x08`. A separate color-sized routine at `0x495b30` sends 382 bytes with report ID `0x08` to a different handle. Neither establishes a preview command for the wired MK75 interface, which advertises Feature reports `0x05` and `0x06`. Trace the source of the `0x10` and `0x20` update flags and the color-group index before choosing a hardware test.
+
+### Custom-color apply path
+
+Further static tracing of `OemDrv.exe` separates the two operations:
+
+- The seven-byte operation at `0x49a360` calls the shared builder at `0x498f70` with command byte `0x08`. For the MK75 firmware path, that builder uses HID Feature report ID `0x06`; `0x08` is its internal command value, not the HID report ID. The operation's UI meaning is still unknown.
+- The 378-byte path at `0x49c190` obtains and serializes configured color groups, then invokes device method slot `0x74` once per group. Its buffer has three 126-byte channel planes. The MK75 method table resolves the slot to `0x4998a0`, which uses internal command `0x06` through the same report builder and transfers one 520-byte Feature report per group. This grouped Windows operation has not been tested on the keyboard. Linux's tested save command writes and verifies the full 384-byte color table, so its readback does not prove this shorter grouped operation renders colors.
+- The color-group path runs when update-mask bit `0x20` is set, or bit `0x10` is set while the active effect equals the MK75's `GaoshouIndex` (18). It also checks a per-group dirty bit before building a report. Static evidence does not identify which UI action sets these flags or whether the seven-byte operation is a preview.
+
+**Result:** do not add a preview command or claim visible per-key control yet. Saved slot writes are verified as persistent table storage only. The next required evidence is the UI callback that marks a color group dirty and selects update flags, followed by a reversible visual test on the keyboard.
+
+### Effect 21 catalog entry
+
+The MK75 INI lists `LedOpt19=21,0,0,0,0,0,0`, and the English translation for `tc_kb_led21` is empty. The Windows driver therefore exposes no name or enabled controls for this entry. Keep effect 21 out of the Linux control range until separate device evidence shows that it is selectable.
