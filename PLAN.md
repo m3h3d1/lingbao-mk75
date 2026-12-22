@@ -4,7 +4,7 @@
 
 - **Completed on wired USB** — effect catalog, safer device selection, serialized reads and writes, profile backup and restore, and custom mode 21. Esc, A, and Space were confirmed visually with normal typing. The CLI restored both the 128-byte settings block and the 384-byte color table. See the [verified sequence](PROTOCOL.md#effect-21-catalog-entry) and [usage](README.md).
 - **Remaining on wired USB** — visual checks of the ported music modes (see [README](README.md#host-audio-lighting)), the typing stall when a mode stops, and further visual checks. All 74 CLI key names match the Windows profile, with Esc, A, F1, Enter, Space, WASD and all four arrow keys visually confirmed. Custom color persistence across reconnect passed. Hardware side shortcuts work. Side-light commands are added and await a visual check.
-- **Wireless** — detection only. Bluetooth was seen previously. The receiver ID comes from the Windows profile. Neither transport has a verified settings command.
+- **Wireless** — over Bluetooth, reading settings and setting effect, brightness and speed work. The 2.4 GHz receiver is untested.
 
 ## Implementation queue
 
@@ -18,7 +18,7 @@ Tasks 1–4 passed the checks below. Continue with tasks 5–7 as each device or
 | 4 | Add key names to the working per-key command using a table of visually verified LED slots. | Depends on the per-key implementation above. Check Esc, A, and Space on hardware, reject unknown names before writing, and verify numeric slots still work. |
 | 5 | Side lighting commands are added. Check each command by eye. | A write changes the intended side lighting, preserves main lighting, and allows restoration. |
 | 6 | Implement one music mode first. Trace whether the Windows app selects a firmware mode or streams audio-driven frames. Add host audio input only if the verified path requires it, then verify and add the remaining modes. | Confirm one mode responds to a known audio sample and that stopping restores the previous lighting. Record which of the 10 documented modes pass the same check. |
-| 7 | Add transport detection for Bluetooth and the 2.4 GHz receiver after identifying each interface. Implement one verified settings read on each transport before adding its supported writes. | Test using each transport with the wired cable disconnected. Verify replies and restoration independently for Bluetooth and the receiver. |
+| 7 | Bluetooth main lighting is done. Add the 2.4 GHz receiver after identifying its interface. | Test with the wired cable disconnected. |
 
 For each wired feature, update the usage in `README.md`, record the hardware observations in `PROTOCOL.md`, and run `python3 -m unittest -v` after implementation. Keep packet checks and visual observations explicit in the results.
 
@@ -54,7 +54,7 @@ Work in `lingbao-mk75/`. Use Python's standard library and the existing CLI and 
 | Key names | **Complete: 74 names cross-checked against the MK75 profile.** Esc, A, F1, Enter, Space, WASD and four arrows were also visually checked. Numeric slots remain available. |
 | Side lighting | Mode, color, brightness and speed live at `0x12–0x15` of the settings block. Writes changed the lights. An Fn shortcut change did not appear in a readback within 30 seconds. |
 | Music lighting | **Ten modes ported.** `--music-pulse` captures the default speaker monitor with `parec` and `pactl`, then streams the audio peak as a red Esc frame. With Spotify, pausing playback turned Esc off and resuming lit it. Ctrl+C restored effect 15 and verified the saved configuration. `--music-mode 1`–`10` port the Windows modes; most still need a look on the keyboard. |
-| Wireless | Test Bluetooth and 2.4 GHz separately with the USB cable disconnected. Record IDs and report descriptors and confirm normal typing. Establish a settings read and validate its reply on each transport before using any configuration write. Verify one reversible setting change before exposing that write. |
+| Wireless | Bluetooth reads and writes use report `0x13`. Replies are often lost. The receiver is untested. |
 
 Run `python3 -m unittest -v` and `git diff --check` from the repository after each code batch. Record the tested device and actual observations in `PROTOCOL.md`. A simulated report test establishes the behavior of the code. Visible lighting and reconnect persistence require a hardware result.
 
@@ -84,6 +84,6 @@ Run `python3 -m unittest -v` and `git diff --check` from the repository after ea
 | Address LEDs by key name | Visible per-key lighting | Verify the physical LED slots used by names such as Esc, A, and Space. Reject unknown names before writing and keep numeric slots available. |
 | Save and restore a lighting profile | Verified writable settings | Save effect and supported settings locally. Validate the profile and device before applying it, report partial failures, and confirm a round trip by readback. Include palette data only once its restore path is verified. |
 | Document a wired smoke test | Wired setup and error handling | A second run from a fresh checkout can discover the device, read settings, make one reversible change, and verify restoration. Record the keyboard variant and what was checked. |
-| Assess Bluetooth and the 2.4 GHz receiver | Access to each transport | Identify each interface and document any confirmed read operation or concrete blocker. Add controls only after transport-specific commands and restoration are verified. |
+| Assess the 2.4 GHz receiver | Access to the receiver | Identify its interface and confirm one read before any write. |
 
-Wired USB is the current target. Bluetooth and 2.4 GHz expose different reports and require separate verification.
+Wired USB and Bluetooth main lighting are supported. The 2.4 GHz receiver needs separate verification.

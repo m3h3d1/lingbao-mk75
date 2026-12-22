@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Locate the wired MK75's vendor HID interface and manage its lighting."""
+"""Locate the MK75's vendor HID interface and manage its lighting."""
 
 import argparse
 import array
@@ -12,6 +12,7 @@ import subprocess
 import time
 from pathlib import Path
 
+import wireless
 from music import MODES, NAMES, RATE, TICK, frame
 from protocol import (
     BRIGHTNESS_EFFECTS, COLOR_SLOTS, EFFECT_MODES, SIDE_COLORS, SIDE_MODES, SPEED_EFFECTS, apply_profile,
@@ -45,10 +46,9 @@ KEY_SLOTS = {
     ";": 63, ",": 52, ".": 58, "/": 64, "`": 1,
 }
 
-WIRELESS_IDS = {
-    "0005:00003554:0000FA07": "MK75 Bluetooth (3554:fa07)",
-    "0003:00003554:0000FA09": "Possible MK75 receiver (3554:fa09)",
-}
+BLUETOOTH_ID = "0005:00003554:0000FA07"
+BLUETOOTH_NAME = "MK75 Bluetooth (3554:fa07)"
+RECEIVER_ID = "0003:00003554:0000FA09"
 
 
 def discover_devices():
@@ -60,8 +60,11 @@ def discover_devices():
                 line.split("=", 1) for line in (device / "uevent").read_text().splitlines()
             )
             hid_id = properties.get("HID_ID")
-            if hid_id in WIRELESS_IDS:
-                print(f"{WIRELESS_IDS[hid_id]} on /dev/{entry.name}. Connect USB for settings.")
+            if hid_id == BLUETOOTH_ID:
+                matches.append((Path("/dev") / entry.name, BLUETOOTH_NAME))
+                continue
+            if hid_id == RECEIVER_ID:
+                print(f"Possible MK75 receiver (3554:fa09) on /dev/{entry.name}. Connect USB for settings.")
                 continue
             if hid_id != "0003:0000258A:0000010C":
                 continue
@@ -81,7 +84,7 @@ def select_device(matches, selected):
                 return node
         raise ValueError(f"{selected}: device is not currently discovered; rerun discovery after reconnecting")
     if not matches:
-        raise ValueError("No matching wired HID interface found; check USB connection and rerun discovery")
+        raise ValueError("No matching HID interface found; check the USB or Bluetooth connection and rerun discovery")
     if len(matches) > 1:
         paths = ", ".join(str(node) for node, _name in matches)
         raise ValueError(f"Multiple matching devices found ({paths}); select one with --device")
@@ -249,7 +252,7 @@ def main(argv=None):
         print(f"Device selection failed: {error}")
         return 1
     for path, name in matches:
-        print(f"{name} (258a:010c), USB interface 01")
+        print(name if name == BLUETOOTH_NAME else f"{name} (258a:010c), USB interface 01")
         print(f"Device node: {path}")
         if not path.exists():
             print("The device node is absent in this environment.")
@@ -260,6 +263,14 @@ def main(argv=None):
 
     if discovery_only:
         return 0
+
+    bluetooth = (node, BLUETOOTH_NAME) in matches
+    if bluetooth and not (args.read_config or any(
+        value is not None for value in (args.set_effect, args.set_brightness, args.set_speed)
+    )):
+        print("Over Bluetooth only --read-config, --set-effect, --set-brightness and --set-speed work. "
+              "Connect the USB cable for this.")
+        return 1
 
     operation_name = "open"
     try:
@@ -291,7 +302,7 @@ def main(argv=None):
                 print(f"Saved lighting profile to {args.save_profile}")
                 return 0
             operation_name = "configuration read"
-            config = read_config(device)
+            config = wireless.read_config(device) if bluetooth else read_config(device)
             if args.music_pulse:
                 operation_name = "music audio"
                 music_pulse(device, config)
@@ -308,7 +319,10 @@ def main(argv=None):
                 config = update_side_light(device, config, **side)
             elif writes:
                 operation_name = "lighting update"
-                config = update_lighting(device, config, args.set_brightness, args.set_speed, args.set_effect)
+                config = update_lighting(
+                    device, config, args.set_brightness, args.set_speed, args.set_effect,
+                    wireless.write_config if bluetooth else None,
+                )
     except (OSError, ValueError) as error:
         print(f"{node}: {operation_name} failed: {error}")
         return 1

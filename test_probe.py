@@ -41,7 +41,7 @@ class ProbeTests(unittest.TestCase):
             probe.select_device([(a, "one")], b)
         self.assertEqual(probe.select_device([(a, "one"), (b, "two")], b), b)
 
-    def test_discovery_excludes_wireless_and_other_usb_interfaces(self):
+    def test_discovery_lists_cable_and_bluetooth_only(self):
         with tempfile.TemporaryDirectory() as directory:
             entries = []
             for index, hid_id in enumerate([
@@ -54,8 +54,9 @@ class ProbeTests(unittest.TestCase):
                 (entry / "bInterfaceNumber").write_text("00" if index == 0 else "01")
                 entries.append(entry)
             with patch.object(Path, "glob", return_value=entries), contextlib.redirect_stdout(io.StringIO()) as output:
-                self.assertEqual(probe.discover_devices(), [(Path("/dev/hidraw1"), "Keyboard")])
-            self.assertIn("Bluetooth", output.getvalue())
+                self.assertEqual(probe.discover_devices(), [
+                    (Path("/dev/hidraw1"), "Keyboard"), (Path("/dev/hidraw2"), probe.BLUETOOTH_NAME),
+                ])
             self.assertIn("receiver", output.getvalue())
 
     def test_stale_device_fails_even_for_discovery(self):
@@ -207,6 +208,23 @@ class ProbeTests(unittest.TestCase):
                 self.assertEqual(probe.main(["--device", str(node), "--set-side-color", "blue"]), 0)
             self.assertEqual(update.call_args.kwargs, {"mode": None, "color": 2, "brightness": None, "speed": None})
             self.assertIn("Side lights:", output.getvalue())
+
+    def test_bluetooth_allows_main_lighting_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            node = Path(directory) / "hidraw1"
+            node.touch()
+            config = bytearray(128)
+            with (
+                patch.object(probe, "discover_devices", return_value=[(node, probe.BLUETOOTH_NAME)]),
+                patch.object(probe.wireless, "read_config", return_value=config),
+                patch.object(probe, "update_lighting", return_value=config) as update,
+                contextlib.redirect_stdout(io.StringIO()) as output,
+            ):
+                self.assertEqual(probe.main(["--device", str(node), "--music-mode", "1"]), 1)
+                self.assertIn("Connect the USB cable", output.getvalue())
+                update.assert_not_called()
+                self.assertEqual(probe.main(["--device", str(node), "--set-brightness", "3"]), 0)
+            self.assertEqual(update.call_args.args[1:], (config, 3, None, None, probe.wireless.write_config))
 
     def test_invalid_profile_is_rejected_before_device_discovery(self):
         with tempfile.TemporaryDirectory() as directory:

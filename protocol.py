@@ -177,7 +177,7 @@ def apply_profile(device, config, profile):
         raise
 
 
-def update_lighting(device, config, brightness, speed, effect=None):
+def update_lighting(device, config, brightness, speed, effect=None, write=None):
     active = _active_effect(config)
     target = active if effect is None else effect
     if type(target) is not int or target not in EFFECT_MODES:
@@ -201,7 +201,7 @@ def update_lighting(device, config, brightness, speed, effect=None):
         updated[offset + 1] = (speed << 4) | (config[offset + 1] & 0x0F)
     if updated == config:
         return config
-    return _write_config(device, updated)
+    return (write or _write_config)(device, updated)
 
 
 SIDE_MODES = ("off", "rainbow", "color changing", "steady", "breathing")
