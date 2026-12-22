@@ -162,4 +162,5 @@ python3 probe.py --device "$device" --music-mode 1 --music-color 00ffff --music-
 - [music.py](music.py) builds the music mode frames.
 - [protocol.py](protocol.py) handles wired HID reports and lighting settings.
 - [PROTOCOL.md](PROTOCOL.md) records the Windows build analysis and hardware evidence.
+- [ROADMAP.md](ROADMAP.md) lists missing features and improvements.
 - [PLAN.md](PLAN.md) tracks remaining work, including side lighting, music effects, and remaining visual checks.
