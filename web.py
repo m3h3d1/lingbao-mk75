@@ -1,0 +1,307 @@
+#!/usr/bin/env python3
+"""Serve a local web page that controls the MK75."""
+
+import argparse
+import contextlib
+import fcntl
+import hmac
+import json
+import re
+import secrets
+import signal
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import wireless
+from music import MODES, NAMES, RECTS
+from probe import BLUETOOTH_NAME, EFFECT_NAMES, KEY_SLOTS, RECEIVER_NAME, discover_devices, select_device
+from protocol import (
+    BRIGHTNESS_EFFECTS, COLOR_EFFECTS, COLOR_SLOTS, CUSTOM_EFFECT, EFFECT_COLORS, EFFECT_MODES, SIDE_FIELDS,
+    SIDE_MODES, SPEED_EFFECTS, apply_profile, read_colors, read_config, read_key_map, update_lighting,
+    update_side_light,
+)
+
+PORT = 8075
+HERE = Path(__file__).resolve().parent
+LINKS = {BLUETOOTH_NAME: "bluetooth", RECEIVER_NAME: "receiver"}
+
+
+PAGE_DATA = {
+    "effects": [
+        {"id": effect, "name": EFFECT_NAMES[effect], "brightness": effect in BRIGHTNESS_EFFECTS,
+         "speed": effect in SPEED_EFFECTS, "color": effect in COLOR_EFFECTS}
+        for effect in EFFECT_MODES
+    ],
+    "colors": EFFECT_COLORS,
+    "sideModes": SIDE_MODES,
+    "music": NAMES,
+    "keys": [{"slot": slot, "name": name, "rect": RECTS[slot]} for name, slot in KEY_SLOTS.items()],
+}
+
+
+def only(data, *names):
+    if not data or data.keys() - set(names):
+        raise ValueError(f"Expected only: {', '.join(names)}")
+    return data
+
+
+class Keyboard:
+    def __init__(self, device=None):
+        self.device = device
+        self.lock = threading.Lock()
+        self.last = None
+        self.music = None
+        self.mode = None
+
+    @contextlib.contextmanager
+    def open(self):
+        matches = discover_devices()
+        node = select_device(matches, self.device)
+        with node.open("r+b", buffering=0) as device:
+            for attempt in range(20):
+                try:
+                    fcntl.flock(device, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    time.sleep(0.1)
+            else:
+                raise ValueError("Another program is using the keyboard")
+            yield device, LINKS.get(dict(matches)[node], "cable")
+
+    def read(self, device, link):
+        return read_config(device) if link == "cable" else wireless.read_config(device)
+
+    def describe(self, device, link, config):
+        effect = config[10]
+        offset = 0x3A + 2 * (effect - 1)
+        colors = None
+        if link == "cable":
+            table = read_colors(device)
+            colors = {str(slot): bytes(table[slot]).hex() for slot in KEY_SLOTS.values()}
+        self.last = {
+            "link": link,
+            "effect": effect,
+            "brightness": config[offset] if effect in BRIGHTNESS_EFFECTS else None,
+            "speed": config[offset + 1] >> 4 if effect in SPEED_EFFECTS else None,
+            "color": config[offset + 1] & 0x0F if effect in COLOR_EFFECTS else None,
+            "side": {name: config[place] for name, (place, _) in SIDE_FIELDS.items()},
+            "colors": colors,
+            "music": None,
+        }
+        return self.last
+
+    def state(self):
+        with self.lock:
+            if self.music and self.music.poll() is None:
+                return {**self.last, "music": self.mode}
+            notice = None
+            if self.music:
+                output = self.music.communicate()[0].strip().splitlines()
+                notice = f"Music stopped. {output[-1] if output else ''}".strip()
+                self.music = None
+            with self.open() as (device, link):
+                return {**self.describe(device, link, self.read(device, link)), "notice": notice}
+
+    def change(self, action):
+        with self.lock:
+            self.stop_music()
+            with self.open() as (device, link):
+                config = self.read(device, link)
+                write = None if link == "cable" else wireless.write_config
+                return self.describe(device, link, action(device, link, config, write))
+
+    def set_lighting(self, data):
+        only(data, "effect", "brightness", "speed", "color")
+
+        def action(device, link, config, write):
+            if link == "receiver" and data.get("effect") == CUSTOM_EFFECT:
+                raise ValueError("Connect the cable to use key colors")
+            return update_lighting(
+                device, config, data.get("brightness"), data.get("speed"), data.get("effect"), write, data.get("color")
+            )
+        return self.change(action)
+
+    def set_side(self, data):
+        only(data, *SIDE_FIELDS)
+        return self.change(lambda device, link, config, write: update_side_light(device, config, **data, write=write))
+
+    def set_colors(self, data):
+        painted = only(data, "colors").get("colors")
+        if not isinstance(painted, dict) or painted.keys() - {str(slot) for slot in KEY_SLOTS.values()}:
+            raise ValueError("Expected colors by key slot")
+
+        def action(device, link, config, write):
+            if link != "cable":
+                raise ValueError("Connect the cable to change key colors")
+            table = read_colors(device)
+            colors = {str(slot): bytes(table[slot]).hex() for slot in read_key_map(device) if slot < COLOR_SLOTS}
+            if painted.keys() - colors.keys():
+                raise ValueError("A painted key is turned off. Set it back to default first")
+            return apply_profile(device, config, {"version": 1, "effect": CUSTOM_EFFECT, "colors": colors | painted})
+        return self.change(action)
+
+    def set_music(self, data):
+        only(data, "mode", "color", "brightness", "gentle")
+        mode, color = data.get("mode"), data.get("color")
+        brightness, gentle = data.get("brightness", 4), data.get("gentle", False)
+        if mode is None:
+            return self.change(lambda device, link, config, write: config)
+        if type(mode) is not int or mode not in MODES or type(brightness) is not int or not 1 <= brightness <= 4:
+            raise ValueError("Expected music mode 1-10 and brightness 1-4")
+        if type(gentle) is not bool or color is not None and not (
+            isinstance(color, str) and re.fullmatch(r"[0-9a-fA-F]{6}", color)
+        ):
+            raise ValueError("Expected a six-digit color and gentle on or off")
+        with self.lock:
+            self.stop_music()
+            with self.open() as (device, link):
+                if link != "cable":
+                    raise ValueError("Connect the cable for music")
+                self.describe(device, link, self.read(device, link))
+                node = device.name
+            command = [sys.executable, str(HERE / "probe.py"), "--device", str(node), "--music-mode", str(mode),
+                       "--music-brightness", str(brightness)]
+            if color:
+                command += ["--music-color", color]
+            if gentle:
+                command.append("--music-gentle")
+            # Its own session keeps the terminal's Ctrl+C from reaching it twice.
+            self.music = subprocess.Popen(
+                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True
+            )
+            self.mode = mode
+            return {**self.last, "music": mode}
+
+    def stop_music(self):
+        if self.music:
+            if self.music.poll() is None:
+                self.music.send_signal(signal.SIGINT)
+            try:
+                self.music.communicate(timeout=10)
+            except subprocess.TimeoutExpired:
+                raise ValueError("Music did not stop") from None
+            self.music = None
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_args):
+        pass
+
+    def reply(self, status, content, kind="application/json"):
+        body = content.encode() if isinstance(content, str) else json.dumps(content).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", f"{kind}; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", (
+            "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; "
+            "connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+        ))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def refused(self, needs_token):
+        # The host check stops other sites that point their own name at 127.0.0.1.
+        port = self.server.server_address[1]
+        token = self.headers.get("X-Token", "").encode()
+        if self.headers.get("Host") not in (f"127.0.0.1:{port}", f"localhost:{port}"):
+            self.reply(403, {"error": "Wrong address"})
+        elif needs_token and not hmac.compare_digest(token, self.server.token.encode()):
+            self.reply(403, {"error": "This page is out of date. Reload it"})
+        else:
+            return False
+        return True
+
+    def answer(self, action, *args):
+        try:
+            result = 200, action(*args)
+        except PermissionError:
+            result = 400, {"error": "No access to the keyboard. Install the access rule from the README, then reconnect"}
+        except (OSError, ValueError) as error:
+            result = 400, {"error": str(error)}
+        self.reply(*result)
+
+    def do_GET(self):
+        if self.refused(self.path != "/"):
+            return
+        if self.path == "/":
+            data = json.dumps({**PAGE_DATA, "token": self.server.token}).replace("<", "\\u003c")
+            self.reply(200, (HERE / "web.html").read_text(encoding="utf-8").replace("/*DATA*/null", data), "text/html")
+        elif self.path == "/api/state":
+            self.answer(self.server.keyboard.state)
+        else:
+            self.reply(404, {"error": "Not found"})
+
+    def do_POST(self):
+        if self.refused(True):
+            return
+        keyboard = self.server.keyboard
+        action = {
+            "/api/lighting": keyboard.set_lighting, "/api/side": keyboard.set_side,
+            "/api/colors": keyboard.set_colors, "/api/music": keyboard.set_music,
+        }.get(self.path)
+        if action is None:
+            self.reply(404, {"error": "Not found"})
+            return
+        try:
+            size = int(self.headers.get("Content-Length", ""))
+            if not 0 < size <= 20000:
+                raise ValueError
+            data = json.loads(self.rfile.read(size))
+            if not isinstance(data, dict):
+                raise ValueError
+        except ValueError:
+            self.close_connection = True
+            self.reply(400, {"error": "Unreadable request"})
+            return
+        self.answer(action, data)
+
+
+def make_server(keyboard, port=PORT):
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.keyboard = keyboard
+    server.token = secrets.token_urlsafe(24)
+    return server
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--device", type=Path, help="device path, needed only when several are connected")
+    parser.add_argument("--no-browser", action="store_true", help="do not open the page")
+    args = parser.parse_args()
+    url = f"http://127.0.0.1:{PORT}"
+    try:
+        server = make_server(Keyboard(args.device))
+    except OSError as error:
+        print(f"Cannot start on {url}: {error}. It may already be running.")
+        return 1
+
+    def stop(*_args):
+        raise KeyboardInterrupt
+
+    signals = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)
+    for number in signals:
+        signal.signal(number, stop)
+    print(f"MK75 page: {url}  (Ctrl+C to stop)", flush=True)
+    try:
+        if not args.no_browser:
+            webbrowser.open(url)
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        for number in signals:
+            signal.signal(number, signal.SIG_IGN)
+        with server.keyboard.lock:
+            server.keyboard.stop_music()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

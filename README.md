@@ -41,14 +41,24 @@ python3 probe.py --set-effect-color cyan
 
 | Control | Effects verified by USB readback |
 | --- | --- |
-| Selecting an effect | 1–18, 21 |
-| Brightness, levels 0–4 | 1–3, 5–6, 8–18 |
-| Speed, levels 0–4 | 2–3, 5–6, 8–18 |
-| Color | 12 (allowed on 1–2, 5–6, 8–14, 18) |
+| Selecting an effect | 0 (off), 1–18, 21 (key colors) |
+| Brightness, levels 0–4 | 1–18 |
+| Speed, levels 0–4 | 2–18 |
+| Color | 4, 7, 12 (allowed on 1–2, 4–14, 18) |
 
 Effect colors are red, green, blue, yellow, purple, cyan, white and rainbow. Saved profiles do not include the effect color.
 
 These controls passed settings readback. Visible effects can differ from driver labels. Each operation locks the device through verification. If a write cannot be verified, read the current state before retrying.
+
+## Web page
+
+```sh
+python3 web.py
+```
+
+This opens `http://127.0.0.1:8075` with effects, side lights, key colors and music modes. Press Ctrl+C in the terminal to stop it; music stops too and your effect comes back. It needs nothing beyond Python and works offline in any modern browser. Only this computer can open the page.
+
+Key colors and music need the cable. With several connections plugged in, add `--device /dev/hidrawN`. Remapping, sleep, debounce, profiles and backups are only on the command line.
 
 ## Without the cable
 
@@ -122,14 +132,14 @@ Restore a backup only to the keyboard it came from: a key map from another model
 
 ## Profiles and a reversible USB check
 
-Save the active effect and its supported levels to a new file. For example, effect 15 could produce `{"version":1,"effect":15,"brightness":3,"speed":2}`. Effect 1 omits speed. Effects 4 and 7 omit both levels. Only a custom mode 21 profile includes saved colors, as a map from populated slot numbers to six-digit RGB values. Loading it requires the same keyboard matrix. Existing backup files are never overwritten. A profile does not save the levels of other effects.
+Save the active effect and its supported levels to a new file. For example, effect 15 could produce `{"version":1,"effect":15,"brightness":3,"speed":2}`. Effect 1 omits speed. Effect 0 (off) omits both levels. Only a custom mode 21 profile includes saved colors, as a map from populated slot numbers to six-digit RGB values. Loading it requires the same keyboard matrix. Existing backup files are never overwritten. A profile does not save the levels of other effects.
 
-Change only the effect, then restore it. If effect 7 is already active, use 15 for the temporary change. Check that both configuration lines match. Stop if the backup fails.
+Change only the effect, then restore it. If effect 0 is already active, use 15 for the temporary change. Check that both configuration lines match. Stop if the backup fails.
 
 ```sh
 python3 probe.py --read-config
 python3 probe.py --save-profile original.json &&
-  python3 probe.py --set-effect 7 &&
+  python3 probe.py --set-effect 0 &&
   python3 probe.py --load-profile original.json
 python3 probe.py --read-config
 ```
@@ -152,7 +162,7 @@ Every key has a name, including `delete`, `fn`, `win`, `end`, `page up`, `page d
 
 Visual checks confirmed Esc, A, F1, Enter, Space, WASD, and the arrow keys. Other colors stay unchanged. Restore the palette with `python3 probe.py --load-profile colors.json`, then reselect the original effect.
 
-The Windows label Self-define (4) also allows saving colors, but it did not display individual colors in testing. Older versions decoded green and blue at incorrect offsets. Read the current colors again before editing.
+Colors can also be saved while effect 4 (Flash away) is active, but that effect does not display them. Older versions decoded green and blue at incorrect offsets. Read the current colors again before editing.
 
 ## Host audio lighting
 
@@ -209,6 +219,7 @@ python3 probe.py --music-mode 1 --music-color 00ffff --music-brightness 2 --musi
 - [probe.py](probe.py) provides device discovery and the command line.
 - [music.py](music.py) builds the music mode frames.
 - [protocol.py](protocol.py) handles wired HID reports and lighting settings.
+- [web.py](web.py) and [web.html](web.html) are the local web page.
 - [70-lingbao-mk75.rules](70-lingbao-mk75.rules) gives the desktop user access to the keyboard.
 - [PROTOCOL.md](PROTOCOL.md) records the Windows build analysis and hardware evidence.
 - [ROADMAP.md](ROADMAP.md) lists missing features and improvements.

@@ -24,7 +24,8 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 ### 3. Optional
 
 - Custom animations and typing effects
-- Graphical app and tray icon
+- Remapping, sleep, debounce and backups on the web page
+- Tray icon and starting at login
 
 ## Improvements to what we have
 
