@@ -87,7 +87,7 @@ def main():
                     return 0
                 if args.set_color:
                     set_color(device, slot, tuple(color))
-                    print(f"Slot {slot}: #{color.hex()}")
+                    print(f"Saved slot {slot}: #{color.hex()}")
                     return 0
                 config = read_config(device)
                 if change_lighting:

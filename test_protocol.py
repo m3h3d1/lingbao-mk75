@@ -22,6 +22,33 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(report[:8], bytes.fromhex("06 06 00 00 01 00 80 01"))
         self.assertEqual(report[8:392], bytes(value for channel in zip(*updated) for value in channel))
 
+    def test_set_color_skips_write_when_color_is_unchanged(self):
+        config = bytearray(128)
+        config[10] = 4
+        colors = ((1, 2, 3),) * 128
+        with (
+            patch.object(protocol, "read_config", return_value=config),
+            patch.object(protocol, "read_key_map", return_value={0: b"key"}),
+            patch.object(protocol, "read_colors", return_value=colors),
+            patch.object(protocol.fcntl, "ioctl") as ioctl,
+        ):
+            protocol.set_color(object(), 0, (1, 2, 3))
+        ioctl.assert_not_called()
+
+    def test_set_color_rejects_mismatched_readback(self):
+        config = bytearray(128)
+        config[10] = 4
+        colors = ((7, 8, 9),) * 128
+        with (
+            patch.object(protocol, "read_config", return_value=config),
+            patch.object(protocol, "read_key_map", return_value={0: b"key"}),
+            patch.object(protocol, "read_colors", side_effect=(colors, colors)),
+            patch.object(protocol.fcntl, "ioctl"),
+            patch.object(protocol.time, "sleep"),
+            self.assertRaisesRegex(ValueError, "readback differs"),
+        ):
+            protocol.set_color(object(), 0, (1, 2, 3))
+
     def test_color_table_decodes_channels_and_rejects_short_reply(self):
         report = bytearray(520)
         report[:8] = bytes.fromhex("06 86 00 00 01 00 80 01")
