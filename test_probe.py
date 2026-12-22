@@ -10,7 +10,16 @@ from unittest.mock import patch
 import probe
 
 
+DISCOVER_DEVICES = probe.discover_devices
+
+
 class ProbeTests(unittest.TestCase):
+    def setUp(self):
+        # Keeps tests away from a connected keyboard.
+        discover = patch.object(probe, "discover_devices", return_value=[])
+        discover.start()
+        self.addCleanup(discover.stop)
+
     def test_effect_catalog_has_driver_names_and_controls(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output), patch.object(probe, "discover_devices") as discover:
@@ -54,7 +63,7 @@ class ProbeTests(unittest.TestCase):
                 (entry / "bInterfaceNumber").write_text("00" if index in (0, 4) else "01")
                 entries.append(entry)
             with patch.object(Path, "glob", return_value=entries), contextlib.redirect_stdout(io.StringIO()) as output:
-                self.assertEqual(probe.discover_devices(), [
+                self.assertEqual(DISCOVER_DEVICES(), [
                     (Path("/dev/hidraw1"), "Keyboard"), (Path("/dev/hidraw2"), probe.BLUETOOTH_NAME),
                     (Path("/dev/hidraw3"), probe.RECEIVER_NAME),
                 ])
@@ -69,12 +78,26 @@ class ProbeTests(unittest.TestCase):
         opened.assert_not_called()
         self.assertIn("rerun discovery", output.getvalue())
 
-    def test_explicit_write_requirement_precedes_discovery(self):
-        with patch.object(probe, "discover_devices") as discover:
-            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
-                probe.main(["--set-effect", "2"])
-        self.assertEqual(raised.exception.code, 2)
-        discover.assert_not_called()
+    def test_write_picks_a_lone_device_and_refuses_several(self):
+        with tempfile.TemporaryDirectory() as directory:
+            nodes = [(Path(directory) / name, "MK75") for name in ("hidraw1", "hidraw2")]
+            for node, _name in nodes:
+                node.touch()
+            config = bytearray(128)
+            output = io.StringIO()
+            with (
+                patch.object(probe, "discover_devices") as discover,
+                patch.object(probe, "read_config", return_value=config),
+                patch.object(probe, "update_lighting", return_value=config) as update,
+                contextlib.redirect_stdout(output),
+            ):
+                discover.return_value = nodes
+                self.assertEqual(probe.main(["--set-brightness", "3"]), 1)
+                update.assert_not_called()
+                self.assertIn("select one with --device", output.getvalue())
+                discover.return_value = nodes[:1]
+                self.assertEqual(probe.main(["--set-brightness", "3"]), 0)
+                self.assertEqual(Path(update.call_args.args[0].name), nodes[0][0])
 
     def test_color_names_and_slots(self):
         node = Path("/dev/hidraw1")
@@ -194,9 +217,7 @@ class ProbeTests(unittest.TestCase):
         self.assertTrue(gaps)
         self.assertGreaterEqual(min(gaps), probe.FRAME_GAP - 1e-9)
 
-    def test_side_options_require_a_device_and_pass_one_setting(self):
-        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
-            probe.main(["--set-side-color", "blue"])
+    def test_side_options_pass_one_setting(self):
         with tempfile.TemporaryDirectory() as directory:
             node = Path(directory) / "hidraw1"
             node.touch()

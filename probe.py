@@ -215,7 +215,7 @@ def main(argv=None):
     parser.add_argument("--music-brightness", type=int, choices=range(1, 5), metavar="1–4",
                         help="--music-mode brightness, default 4")
     parser.add_argument("--music-gentle", action="store_true", help="lower bars and weaker reactions in --music-mode")
-    parser.add_argument("--device", type=Path, help="wired HID device path, required for writes")
+    parser.add_argument("--device", type=Path, help="device path, needed only when several are connected")
     args = parser.parse_args(argv)
 
     if args.list_effects:
@@ -240,8 +240,6 @@ def main(argv=None):
     writes = side_write or device_write or effect_color is not None or args.music_pulse or args.music_mode or any(value is not None for value in (
         args.set_color, args.set_brightness, args.set_speed, args.set_effect, args.load_profile,
     ))
-    if writes and args.device is None:
-        parser.error("writes require --device with the path of your MK75")
     if not args.music_mode and (args.music_color or args.music_brightness or args.music_gentle):
         parser.error("--music-color, --music-brightness and --music-gentle require --music-mode")
     music_color = None

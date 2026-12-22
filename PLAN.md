@@ -73,7 +73,7 @@ Run `python3 -m unittest -v` and `git diff --check` from the repository after ea
 | Verify visible behavior and persistence | On the wired MK75, observe effect selection, brightness, speed, and Off where supported. Compare the 16 hardware shortcut modes to the driver's catalog, check normal typing, and compare effect and speed before and after reconnect. Restore the starting configuration. |
 | Check driver music modes | Identify the report or settings for the 10 music submodes. Verify each only if the interface and audio behavior are understood. Record whether host audio input is required. |
 | Check side lighting | Run each new command once, confirm main keys are unchanged, check persistence after reconnect, and find when Fn changes appear in a readback. |
-| Harden device selection | Look for a read-only identifier that distinguishes the MK75 from other models using `258a:010c`. Verify what happens with multiple matches or a stale device path after reconnect. Require an explicit device path for writes. |
+| Harden device selection | Look for a read-only identifier that distinguishes the MK75 from other models using `258a:010c`. Verify what happens with multiple matches or a stale device path after reconnect. Writes pick a lone match automatically, so another model with the same ID could be chosen. |
 | Handle common failures | Check permission errors, disconnects during an operation, short or unexpected replies, and two utility processes targeting one device. Errors identify the failed operation, and writes stay serialized through readback. |
 | Document Linux setup | Add a connect, detect, read, and write walkthrough. Check the instructions after reconnecting and document the narrowest access rule the verified device identifiers support. |
 

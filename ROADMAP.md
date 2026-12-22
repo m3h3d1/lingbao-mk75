@@ -29,8 +29,6 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 
 ## Improvements to what we have
 
-- **Device access:** add a udev rule so `setfacl` is not needed after every reconnect.
-- **Device choice:** pick the keyboard automatically for writes when only one is connected.
 - **Bluetooth reads:** one read failed during testing with no known cause. Find out why.
 - **Music movement:** modes 5 and 10 move every 20 ms, but frames go out about every 60 ms, so movement may look jumpy.
 - **Profiles:** work only over the cable. Effect and side-light profiles could also work over wireless.
@@ -46,10 +44,9 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 
 ## Suggested order
 
-1. udev rule and automatic device choice
-2. Full backup and restore
-3. Key remapping
-4. Macros
+1. Full backup and restore
+2. Key remapping
+3. Macros
 
 ## Safety rules
 

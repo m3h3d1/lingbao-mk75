@@ -13,22 +13,30 @@ python3 probe.py
 
 Several keyboards share USB ID `258a:010c`. Confirm which path appears when you plug in the MK75. Run discovery again after reconnecting. Other models share the receiver ID too. See [Without the cable](#without-the-cable) for what works over Bluetooth and the receiver.
 
-Use your current path below. All writes and any read with multiple candidates need an explicit path. If access is denied, grant your account temporary access to that node with `sudo setfacl -m "u:${USER}:rw" "$device"` after setting `device`. Recheck access after reconnecting.
+Install the access rule once, then reconnect the keyboard:
 
 ```sh
-device=/dev/hidraw2
-python3 probe.py --device "$device" --read-config
-python3 probe.py --device "$device" --read-key-map
-python3 probe.py --device "$device" --read-colors
+sudo cp 70-lingbao-mk75.rules /etc/udev/rules.d/
+sudo udevadm control --reload
+```
+
+The rule lets programs run by the logged-in desktop user talk to the keyboard. Over Bluetooth, typing uses the same connection, so those programs could also read what you type. Leave out the last line of the rule if you do not want that. To undo it, delete `/etc/udev/rules.d/70-lingbao-mk75.rules`, reload and reconnect.
+
+The tool picks the keyboard by itself when only one match is connected. With several, it stops and lists them; add `--device /dev/hidrawN` to choose.
+
+```sh
+python3 probe.py --read-config
+python3 probe.py --read-key-map
+python3 probe.py --read-colors
 ```
 
 The following commands change stored settings. To take a backup first, see [Profiles](#profiles-and-a-reversible-usb-check).
 
 ```sh
-python3 probe.py --device "$device" --set-effect 15
-python3 probe.py --device "$device" --set-brightness 3
-python3 probe.py --device "$device" --set-speed 2
-python3 probe.py --device "$device" --set-effect-color cyan
+python3 probe.py --set-effect 15
+python3 probe.py --set-brightness 3
+python3 probe.py --set-speed 2
+python3 probe.py --set-effect-color cyan
 ```
 
 | Control | Effects verified by USB readback |
@@ -44,13 +52,13 @@ These controls passed settings readback. Visible effects can differ from driver 
 
 ## Without the cable
 
-With the cable unplugged, `python3 probe.py` lists the Bluetooth or 2.4 GHz receiver node. Give your account access to it as above, then:
+With the cable unplugged, `python3 probe.py` lists the Bluetooth or 2.4 GHz receiver connection. Then:
 
 ```sh
-python3 probe.py --device "$device" --read-config
-python3 probe.py --device "$device" --set-effect 15
-python3 probe.py --device "$device" --set-brightness 3
-python3 probe.py --device "$device" --set-speed 2
+python3 probe.py --read-config
+python3 probe.py --set-effect 15
+python3 probe.py --set-brightness 3
+python3 probe.py --set-speed 2
 ```
 
 These, `--set-effect-color`, the [side light](#side-lights) commands and [sleep and debounce](#sleep-and-debounce) are all that work without the cable. Effect color, sleep and debounce have only been tested over the cable. Bluetooth can take several seconds because replies often get lost. If there is no reply, press a key on the keyboard to wake it and retry. Custom colors (effect 21) cannot be selected through the receiver.
@@ -60,10 +68,10 @@ These, `--set-effect-color`, the [side light](#side-lights) commands and [sleep 
 Saved profiles include the side lights, so `--load-profile` restores them too. Older profile files still load and leave the side lights unchanged.
 
 ```sh
-python3 probe.py --device "$device" --set-side-mode 3
-python3 probe.py --device "$device" --set-side-color blue
-python3 probe.py --device "$device" --set-side-brightness 4
-python3 probe.py --device "$device" --set-side-speed 2
+python3 probe.py --set-side-mode 3
+python3 probe.py --set-side-color blue
+python3 probe.py --set-side-brightness 4
+python3 probe.py --set-side-speed 2
 ```
 
 | Mode | Look |
@@ -79,8 +87,8 @@ Colors are red, green, blue, yellow, purple, cyan and white. They apply to modes
 ## Sleep and debounce
 
 ```sh
-python3 probe.py --device "$device" --set-sleep 300
-python3 probe.py --device "$device" --set-debounce 3
+python3 probe.py --set-sleep 300
+python3 probe.py --set-debounce 3
 ```
 
 `--set-sleep` is the idle time in seconds before the keyboard sleeps when wireless: 0 (never), 30, 60, 90, 120, 180, 240, 300, 600, 900 or 1200. Never sleeping drains the battery faster. It is not yet known whether a time set over the cable also applies over Bluetooth and the receiver.
@@ -91,14 +99,14 @@ python3 probe.py --device "$device" --set-debounce 3
 
 Save the active effect and its supported levels to a new file. For example, effect 15 could produce `{"version":1,"effect":15,"brightness":3,"speed":2}`. Effect 1 omits speed. Effects 4 and 7 omit both levels. Only a custom mode 21 profile includes saved colors, as a map from populated slot numbers to six-digit RGB values. Loading it requires the same keyboard matrix. Existing backup files are never overwritten. A profile does not save the levels of other effects.
 
-With the device selected above, change only the effect, then restore it. If effect 7 is already active, use 15 for the temporary change. Check that both configuration lines match. Stop if the backup fails.
+Change only the effect, then restore it. If effect 7 is already active, use 15 for the temporary change. Check that both configuration lines match. Stop if the backup fails.
 
 ```sh
-python3 probe.py --device "$device" --read-config
-python3 probe.py --device "$device" --save-profile original.json &&
-  python3 probe.py --device "$device" --set-effect 7 &&
-  python3 probe.py --device "$device" --load-profile original.json
-python3 probe.py --device "$device" --read-config
+python3 probe.py --read-config
+python3 probe.py --save-profile original.json &&
+  python3 probe.py --set-effect 7 &&
+  python3 probe.py --load-profile original.json
+python3 probe.py --read-config
 ```
 
 ## Per-key lighting
@@ -106,18 +114,18 @@ python3 probe.py --device "$device" --read-config
 Select custom mode 21 to display the saved palette. Save a backup in this mode before editing colors. The CLI names all letters, digits, F1–F12, common punctuation, modifiers, and arrow keys. Names ignore case. Numeric populated slots from `--read-key-map` also work. A color of `000000` turns that key off.
 
 ```sh
-python3 probe.py --device "$device" --set-effect 21
-python3 probe.py --device "$device" --save-profile colors.json
-python3 probe.py --device "$device" --set-color Esc 006000
-python3 probe.py --device "$device" --set-color A 000060
-python3 probe.py --device "$device" --set-color F1 600060
-python3 probe.py --device "$device" --set-color Enter 0000ff
-python3 probe.py --device "$device" --set-color 35 600000
+python3 probe.py --set-effect 21
+python3 probe.py --save-profile colors.json
+python3 probe.py --set-color Esc 006000
+python3 probe.py --set-color A 000060
+python3 probe.py --set-color F1 600060
+python3 probe.py --set-color Enter 0000ff
+python3 probe.py --set-color 35 600000
 ```
 
 Every key has a name, including `delete`, `fn`, `win`, `end`, `page up`, `page down` and `'`. Quote names with spaces or symbols, such as `"page up"`.
 
-Visual checks confirmed Esc, A, F1, Enter, Space, WASD, and the arrow keys. Other colors stay unchanged. Restore the palette with `python3 probe.py --device "$device" --load-profile colors.json`, then reselect the original effect.
+Visual checks confirmed Esc, A, F1, Enter, Space, WASD, and the arrow keys. Other colors stay unchanged. Restore the palette with `python3 probe.py --load-profile colors.json`, then reselect the original effect.
 
 The Windows label Self-define (4) also allows saving colors, but it did not display individual colors in testing. Older versions decoded green and blue at incorrect offsets. Read the current colors again before editing.
 
@@ -126,7 +134,7 @@ The Windows label Self-define (4) also allows saving colors, but it did not disp
 Run a red pulse on Esc using Linux audio capture. The `parec` and `pactl` commands from PulseAudio are required. It listens to the default speaker output monitor. Press Ctrl+C to stop. The command turns the pulse off and restores the effect that was active when it started.
 
 ```sh
-python3 probe.py --device "$device" --music-pulse
+python3 probe.py --music-pulse
 ```
 
 This mode uses live audio peak level. With Spotify playing, Esc lit red. Pausing playback turned Esc off, and resuming lit it again. Ctrl+C restored effect 15 and the full configuration readback showed the original settings.
@@ -149,7 +157,7 @@ This mode uses live audio peak level. With Spotify playing, Esc lit red. Pausing
 An earlier frame format made every mode look like a left-to-right sweep, so the modes need checking again. Frames are sent at most every 50 ms. An earlier typing stall after Ctrl+C is not yet confirmed fixed.
 
 ```sh
-python3 probe.py --device "$device" --music-mode 1
+python3 probe.py --music-mode 1
 ```
 
 ## Debugging music modes
@@ -166,7 +174,7 @@ It shows what the program sends, not what the keyboard does with it.
 Three options change how a mode looks:
 
 ```sh
-python3 probe.py --device "$device" --music-mode 1 --music-color 00ffff --music-brightness 2 --music-gentle
+python3 probe.py --music-mode 1 --music-color 00ffff --music-brightness 2 --music-gentle
 ```
 
 `--music-color` uses one color, `--music-brightness` runs from 1 to 4, and `--music-gentle` keeps bars lower. Without them a mode looks as before.
@@ -176,6 +184,7 @@ python3 probe.py --device "$device" --music-mode 1 --music-color 00ffff --music-
 - [probe.py](probe.py) provides device discovery and the command line.
 - [music.py](music.py) builds the music mode frames.
 - [protocol.py](protocol.py) handles wired HID reports and lighting settings.
+- [70-lingbao-mk75.rules](70-lingbao-mk75.rules) gives the desktop user access to the keyboard.
 - [PROTOCOL.md](PROTOCOL.md) records the Windows build analysis and hardware evidence.
 - [ROADMAP.md](ROADMAP.md) lists missing features and improvements.
 - [PLAN.md](PLAN.md) tracks remaining work, including side lighting, music effects, and remaining visual checks.

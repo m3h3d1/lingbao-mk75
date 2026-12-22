@@ -1,0 +1,4 @@
+# Cable (settings interface only), 2.4 GHz receiver (same), Bluetooth
+SUBSYSTEM=="hidraw", DEVPATH=="*:1.1/0003:258A:010C.*", TAG+="uaccess"
+SUBSYSTEM=="hidraw", DEVPATH=="*:1.1/0003:3554:FA09.*", TAG+="uaccess"
+SUBSYSTEM=="hidraw", DEVPATH=="*/0005:3554:FA07.*", TAG+="uaccess"
