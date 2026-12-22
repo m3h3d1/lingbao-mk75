@@ -3,7 +3,7 @@
 ## Current status
 
 - **Completed on wired USB** — effect catalog, safer device selection, serialized reads and writes, profile backup and restore, and custom mode 21. Esc, A, and Space were confirmed visually with normal typing. The CLI restored both the 128-byte settings block and the 384-byte color table. See the [verified sequence](PROTOCOL.md#effect-21-catalog-entry) and [usage](README.md).
-- **Remaining on wired USB** — mapping side-light settings to reports, the other nine music submodes, remaining key names, and visual and reconnect checks. Esc, A, F1, Enter, Space, WASD and all four arrow keys are visually confirmed. Side-light shortcuts work, though their fields remain unclear.
+- **Remaining on wired USB** — the other nine music submodes, remaining key names, and further visual checks. Esc, A, F1, Enter, Space, WASD and all four arrow keys are visually confirmed. Custom color persistence across reconnect passed. Hardware side shortcuts work. Software side-light reports remain unidentified.
 - **Wireless** — detection only. Bluetooth was seen previously. The receiver ID comes from the Windows profile. Neither transport has a verified settings command.
 
 ## Implementation queue
@@ -52,7 +52,7 @@ Work in `lingbao-mk75/`. Use Python's standard library and the existing CLI and 
 | --- | --- |
 | Per-key rendering | **Complete.** See the [visual experiment](PROTOCOL.md#effect-21-catalog-entry). Record the exact report ID, command, address, payload length, mode changes, and operation order. Capture a baseline, observe a distinct color on the intended key and normal typing, then restore and compare both blocks. Add a packet fixture from the verified sequence and test invalid slots and restoration failures before exposing the CLI. |
 | Key names | **Verified: Esc, A, F1, Enter, Space, WASD and four arrows.** Numeric slots remain available. |
-| Side lighting | Shortcut behavior confirmed for brightness, speed, color cycling and mode. Readback changes were inconsistent and one shortcut also changed the main effect. Map fields with isolated before and after captures, then implement only confirmed controls. |
+| Side lighting | Hardware shortcuts confirmed for brightness, speed, color cycling and mode. The verified Linux config read did not track individual changes consistently, and Fn + Right Ctrl also changed the main effect. No software write is exposed until a separate report is identified. |
 | Music lighting | **Complete for one mode.** `--music-pulse` captures the default speaker monitor with `parec` and `pactl`, then streams the audio peak as a red Esc frame. With Spotify, pausing playback turned Esc off and resuming lit it. Ctrl+C restored effect 15 and verified the saved configuration. Test the remaining nine submodes later. |
 | Wireless | Test Bluetooth and 2.4 GHz separately with the USB cable disconnected. Record IDs and report descriptors and confirm normal typing. Establish a settings read and validate its reply on each transport before using any configuration write. Verify one reversible setting change before exposing that write. |
 
@@ -65,7 +65,7 @@ Run `python3 -m unittest -v` and `git diff --check` from the repository after ea
 | 2–3, 5–6, 8–18 | Switching, brightness, and speed passed device readback. | Confirm visible behavior where pending and test effect and speed persistence. |
 | 1 | Switching and brightness passed device readback. | Verify the visible brightness change and whether the effect responds to speed. |
 | 4, 7 | Switching passed device readback. The app labels them Self-define and Off. | Mode 21 displays saved colors. Confirm Off visually. |
-| 21 | Group 0 displayed the requested colors on Esc, A, and Space. | Verify palette persistence after reconnect. |
+| 21 | Group 0 displayed requested colors on Esc, A, F1, Space, Enter, WASD and the arrows. | Custom color on Esc persisted across reconnect. |
 
 | Task | Done when |
 | --- | --- |
