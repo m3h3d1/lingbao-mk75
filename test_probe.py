@@ -26,14 +26,15 @@ class ProbeTests(unittest.TestCase):
             self.assertEqual(probe.main(["--list-effects"]), 0)
         discover.assert_not_called()
         rows = output.getvalue().splitlines()
-        self.assertEqual(len(rows), 19)
-        self.assertIn("21  Custom colors", rows[-1])
-        self.assertIn(" 4  Self-define  (no level controls)", rows[3])
-        self.assertIn(" 7  OFF  (no level controls)", rows[6])
-        self.assertIn(" 1  Fixed_on  (brightness 0–4)", rows[0])
-        self.assertIn(" 6  Sine_wave", rows[5])
-        self.assertIn("13  Reaction", rows[12])
-        self.assertIn("Unlabeled (tc_kb_led28)", rows[14])
+        self.assertEqual(len(rows), 20)
+        self.assertIn("21  Key colors", rows[-1])
+        self.assertIn(" 4  Flash away  (brightness 0–4, speed 0–4)", rows[4])
+        self.assertIn(" 7  Ripples shining  (brightness 0–4, speed 0–4)", rows[7])
+        self.assertIn(" 1  Fixed on  (brightness 0–4)", rows[1])
+        self.assertIn(" 6  Rainbow wheel", rows[6])
+        self.assertIn("13  Sine wave", rows[13])
+        self.assertIn("15  Rotating windmill", rows[15])
+        self.assertIn(" 0  Off  (no level controls)", rows[0])
 
     def test_operations_are_mutually_exclusive(self):
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:

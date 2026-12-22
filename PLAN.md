@@ -30,7 +30,7 @@ Work in `lingbao-mk75/`. Use Python's standard library and the existing CLI and 
 
 1. In the extracted Windows package, read `Dev/kb/MK75/KB.ini` and `Text/en/text.xml` (UTF-16). Pair the first field of each `LedOpt` entry with the `tc_kb_ledN` translation selected by its second field. Record the source in `PROTOCOL.md`.
 2. Add `--list-effects` to the mutually exclusive options in `probe.py`. Handle it before scanning sysfs. Print one row per ID in `EFFECT_MODES` with the driver name and the supported brightness and speed controls. Use `BRIGHTNESS_EFFECTS` and `SPEED_EFFECTS` directly.
-3. Test through the CLI with no device access. Expect 18 regular rows followed by verified custom mode 21 in ID order, 4 labeled Self-define, 7 labeled Off, brightness only for 1, and no brightness or speed for 4 and 7. Check that combining it with another operation exits with status 2.
+3. Test through the CLI with no device access. Expect 18 regular rows followed by verified custom mode 21 in ID order, brightness only for 1, and no brightness or speed for 4 and 7. Check that combining it with another operation exits with status 2.
 
 ### B. Device selection and errors
 
@@ -64,7 +64,7 @@ Run `python3 -m unittest -v` and `git diff --check` from the repository after ea
 | --- | --- | --- |
 | 2–3, 5–6, 8–18 | Switching, brightness, and speed passed device readback. | Confirm visible behavior where pending and test effect and speed persistence. |
 | 1 | Switching and brightness passed device readback. | Verify the visible brightness change and whether the effect responds to speed. |
-| 4, 7 | Switching passed device readback. The app labels them Self-define and Off. | Mode 21 displays saved colors. Confirm Off visually. |
+| 4, 7 | Switching passed device readback. They are Flash away and Ripples shining. | Levels, color and effect 0 (Off) passed readback. Confirm by eye. Music modes use 7 as their dark base, so typing may cause ripples; try 0. |
 | 21 | Group 0 displayed requested colors on Esc, A, F1, Space, Enter, WASD and the arrows. | Custom color on Esc persisted across reconnect. |
 
 | Task | Done when |

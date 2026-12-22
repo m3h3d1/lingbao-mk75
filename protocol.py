@@ -7,13 +7,13 @@ import time
 CONFIG_HEADER = bytes.fromhex("00 00 01 00 80 00")
 SET_FEATURE = 0xC2084806
 GET_FEATURE = 0xC2084807
-EFFECT_MODES = {effect: int(effect == 18) for effect in range(1, 19)}
-CUSTOM_EFFECT = 21
+EFFECT_MODES = {effect: int(effect == 18) for effect in range(19)}
+OFF, CUSTOM_EFFECT = 0, 21
 EFFECT_MODES[CUSTOM_EFFECT] = 1
 COLOR_SLOTS = 126
 KEY_LAYERS = 4
 CONNECTION = 0x0E  # 0 cable, 1 receiver, 2 Bluetooth
-BRIGHTNESS_EFFECTS = tuple(effect for effect in EFFECT_MODES if effect not in (4, 7, CUSTOM_EFFECT))
+BRIGHTNESS_EFFECTS = tuple(effect for effect in EFFECT_MODES if effect not in (OFF, CUSTOM_EFFECT))
 SPEED_EFFECTS = BRIGHTNESS_EFFECTS[1:]
 COLOR_EFFECTS = tuple(effect for effect in BRIGHTNESS_EFFECTS if effect not in (3, 15, 16, 17))
 
@@ -130,12 +130,14 @@ def validate_profile(profile):
         raise ValueError("Expected lighting profile version 1")
     effect = profile.get("effect")
     if effect not in EFFECT_MODES:
-        raise ValueError("Expected an effect from 1 to 18 or 21")
+        raise ValueError("Expected an effect from 0 to 18 or 21")
     fields = {"version", "effect"}
     if effect in BRIGHTNESS_EFFECTS:
         fields.add("brightness")
     if effect in SPEED_EFFECTS:
         fields.add("speed")
+    if effect in (4, 7) and not profile.keys() & {"brightness", "speed"}:
+        fields -= {"brightness", "speed"}  # files saved before these levels were supported
     if effect == CUSTOM_EFFECT:
         fields.add("colors")
         colors = profile.get("colors")
@@ -218,7 +220,7 @@ def update_lighting(device, config, brightness, speed, effect=None, write=None, 
     active = _active_effect(config)
     target = active if effect is None else effect
     if type(target) is not int or target not in EFFECT_MODES:
-        raise ValueError("Expected an effect from 1 to 18 or 21")
+        raise ValueError("Expected an effect from 0 to 18 or 21")
     if target == CUSTOM_EFFECT and config[11] != 0x20:
         raise ValueError("Only custom color group 0 has been verified")
     updated = bytearray(config)
@@ -370,6 +372,8 @@ def restore_backup(device, config, data):
 
 def describe_lighting(config):
     effect = config[10]
+    if effect == OFF:
+        return "Effect 0: off"
     if config[9:12] == b"\x01\x15\x20":
         return "Effect 21: custom colors"
     offset = 0x3A + 2 * (effect - 1)

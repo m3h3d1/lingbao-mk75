@@ -23,13 +23,13 @@ class ProtocolTests(unittest.TestCase):
 
     def test_profile_exports_supported_levels_only_and_skips_identical_writes(self):
         with patch.object(protocol.fcntl, "ioctl") as ioctl:
-            for effect in range(1, 19):
+            for effect in range(19):
                 config = bytearray(128)
                 config[9:11] = bytes((int(effect == 18), effect))
                 offset = 0x3A + (effect - 1) * 2
                 config[offset:offset + 2] = b"\x04\x07"
                 expected = {"version": 1, "effect": effect, "side": dict.fromkeys(protocol.SIDE_FIELDS, 0)}
-                if effect not in (4, 7):
+                if effect != 0:
                     expected["brightness"] = 4
                     if effect != 1:
                         expected["speed"] = 0
@@ -46,7 +46,7 @@ class ProtocolTests(unittest.TestCase):
         for invalid in (
             None, [], {}, {"version": 1, "effect": 1}, {"version": 1, "effect": 7, "speed": 0},
             dict(valid, version=True), dict(valid, version=2), dict(valid, effect=21),
-            dict(valid, effect=[]), dict(valid, effect=1), dict(valid, effect=4),
+            dict(valid, effect=[]), dict(valid, effect=1), dict(valid, effect=0),
             dict(valid, brightness=False), dict(valid, speed=3.0), dict(valid, speed=-1),
             dict(valid, brightness=5), dict(valid, extra=1),
         ):
@@ -54,7 +54,7 @@ class ProtocolTests(unittest.TestCase):
                 protocol.validate_profile(invalid)
 
     def test_profile_rejects_unknown_mode_and_invalid_live_levels(self):
-        for index, value in ((9, 1), (10, 0), (0x56, 5), (0x57, 0x50)):
+        for index, value in ((9, 1), (10, 19), (0x56, 5), (0x57, 0x50)):
             config = bytearray(128)
             config[10] = 15
             config[index] = value

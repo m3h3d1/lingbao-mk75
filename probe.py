@@ -24,12 +24,10 @@ from protocol import (
 
 FRAME_GAP = 0.05
 EFFECT_NAMES = {
-    1: "Fixed_on", 2: "Rainbow", 3: "Respire", 4: "Self-define",
-    5: "Rotating windmill", 6: "Sine_wave", 7: "OFF", 8: "Colorful waterfall",
-    9: "Rotating storm", 10: "Raindrops", 11: "Ripples_shining", 12: "Blossoming",
-    13: "Reaction", 14: "Stars_twinkle", 15: "Unlabeled (tc_kb_led28)",
-    16: "Unlabeled (tc_kb_led30)", 17: "Retinue scanning",
-    18: "Unlabeled (tc_kb_led29)", 21: "Custom colors (verified on MK75)",
+    0: "Off", 1: "Fixed on", 2: "Breathing", 3: "Rainbow", 4: "Flash away", 5: "Raindrops", 6: "Rainbow wheel",
+    7: "Ripples shining", 8: "Stars twinkle", 9: "Shadow disappear", 10: "Retro snake", 11: "Neon stream",
+    12: "Reaction", 13: "Sine wave", 14: "Retinue scanning", 15: "Rotating windmill", 16: "Colorful waterfall",
+    17: "Blossoming", 18: "Rotating storm", 21: "Key colors",
 }
 KEY_SLOTS = {
     "esc": 0, "tab": 2, "caps lock": 3, "left shift": 4, "left ctrl": 5, "a": 9,

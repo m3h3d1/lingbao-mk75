@@ -84,11 +84,11 @@ Effects 1 and 12 both reported mode byte `0`. Switching `12 → 1 → 12` passed
 
 All effects 1–18 passed full USB readback using mode byte 0 for 1–17 and 1 for 18. The mode byte used for 18 is historical. The Windows custom index refers to a different entry, as described below. Effect 13 brightness and speed each passed `4 → 3 → 4` readback. The starting effect 15 configuration was restored byte for byte. Visual verification is tracked separately.
 
-Brightness and speed also passed full USB readback on effects 2, 3, 5, 6, 8–12, 14, and 16. Each setting was changed by one step and restored. The starting effect 15 configuration was restored byte for byte. Effects 4 (Self-define) and 7 (Off) support selection only, and effect 1 supports selection and brightness. Visual confirmation is tracked separately from settings readback.
+Brightness and speed also passed full USB readback on effects 2, 3, 5, 6, 8–12, 14, and 16. Each setting was changed by one step and restored. The starting effect 15 configuration was restored byte for byte. Effects 4 (Flash away) and 7 (Ripples shining) later passed readback for brightness, speed and color, and effect 0 (Off) for selection, and effect 1 supports selection and brightness. Visual confirmation is tracked separately from settings readback.
 
 ### Catalog and profiles
 
-The first field in each `Dev/kb/MK75/KB.ini` entry `LedOptN` is the device effect ID. The second selects `tc_kb_ledN` in the UTF-16 English file `Text/en/text.xml`. All 18 regular rows were compared with both files. The English file lacks labels 28, 30 and 29 for effects 15, 16 and 18. A driver name alone does not establish visible behavior.
+The first field in each `Dev/kb/MK75/KB.ini` entry `LedOptN` is the device effect ID. The name is `tc_kb_ledN` with the same N: the driver builds these keys with a counter at `0x42ebc0` and `0x455300`. Row 19 (ID 21) is Self-define and row 20 (ID 0) is Off. An earlier version used the second field, an animation number, and so gave most effects the wrong name. A driver name alone does not establish visible behavior.
 
 The wired profile test saved effect 7, loaded effect 15 with brightness 3 and speed 0, and saw only offsets `0x0a`, `0x56`, and `0x57` change. Reloading the original levels for effect 15 and then the saved effect 7 restored all 128 configuration bytes and 384 palette bytes. Profile version 1 stores one active effect and its supported levels.
 
@@ -188,4 +188,4 @@ The supplied [MK75 user manual](../lingbao%20mk75%20manual.pdf) documents 16 bui
 
 The manual describes decorative side lighting separately. Fn + Right Alt changes brightness in a five-step cycle, and the user confirmed all five steps. Fn + Right Ctrl changes side-light speed, Fn + /? changes its color, and Fn + Right Shift changes its mode. The host-side settings are described under Music and side lighting.
 
-The manual lists 81 keys plus a knob. The wired key-map response has populated slots through 95, including gaps. Use numeric slots for keys without a verified name. The manual's built-in count (16 plus Off) also differs from the Windows driver list of 18 regular effects (including Self-define and Off) plus custom mode 21, so retain those as separate catalogs pending a hardware comparison.
+The manual lists 81 keys plus a knob. The wired key-map response has populated slots through 95, including gaps. Use numeric slots for keys without a verified name. The manual's built-in count (16 plus Off) also differs from the Windows driver list of 18 regular effects plus Self-define (21) and Off (0), so retain those as separate catalogs pending a hardware comparison.
