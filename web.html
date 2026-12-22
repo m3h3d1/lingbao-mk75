@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>MK75</title>
 <link rel="icon" href="data:,">
-<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "light";</script>
+<script>document.documentElement.dataset.theme = localStorage.getItem("theme") || "dark";</script>
 <style>
 :root {
   color-scheme: light;
@@ -20,16 +20,16 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--page); color: var(--text); font: 15px/1.5 system-ui, sans-serif; }
-main { max-width: 1040px; margin: 0 auto; padding: 24px 20px 64px; }
+main { max-width: 1180px; margin: 0 auto; padding: 12px 20px 16px; }
 button, input { font: inherit; color: inherit; }
 button { cursor: pointer; background: var(--chip); border: 0; border-radius: 9px; padding: 9px 13px; }
 button:hover { background: var(--line); }
 button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; margin-bottom: 20px; }
+header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; margin-bottom: 12px; }
 h1 { font-size: 18px; font-weight: 600; margin: 0; }
-h2 { font-size: 15px; font-weight: 600; margin: 0 0 14px; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 10px; }
 nav { display: flex; gap: 2px; padding: 4px; border-radius: 12px; background: var(--panel); box-shadow: var(--shadow); }
 nav button { background: none; color: var(--soft); padding: 7px 16px; }
 nav button[aria-current] { background: var(--chosen); color: var(--on-chosen); font-weight: 600; }
@@ -39,8 +39,8 @@ nav button[aria-current] { background: var(--chosen); color: var(--on-chosen); f
 #link::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--soft); }
 #link.on::before { background: var(--accent); }
 
-#stage { background: var(--panel); box-shadow: var(--shadow); border-radius: 20px; padding: 22px 26px 14px; margin-bottom: 20px; }
-#lights { position: relative; }
+#stage { background: var(--panel); box-shadow: var(--shadow); border-radius: 20px; padding: 12px 20px 8px; margin-bottom: 14px; }
+#lights { position: relative; margin: 0 auto; width: min(100%, clamp(200px, 100vh - 420px, 480px) * 652 / 304); }
 #case { display: block; width: 100%; height: auto; filter: drop-shadow(0 10px 14px #00000040); }
 #case text { font-size: 4.2px; fill: #c9cccd; }
 #glow, #board { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -56,27 +56,28 @@ nav button[aria-current] { background: var(--chosen); color: var(--on-chosen); f
 .paint .key { cursor: crosshair; }
 .key:focus { outline: none; }
 .paint .key:focus-visible .lit { stroke: #ffffff; stroke-width: 2.5; }
-#caption { display: flex; justify-content: space-between; gap: 16px; min-height: 24px; margin-top: 10px; color: var(--soft); font-size: 14px; }
+#caption { display: flex; justify-content: space-between; gap: 16px; min-height: 21px; margin-top: 6px; color: var(--soft); font-size: 14px; }
 #caption b { color: var(--text); font-weight: 600; margin-right: 8px; }
 #message { text-align: right; }
 #message.bad { color: var(--bad); }
 
-.columns { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 20px; align-items: start; }
-section { background: var(--panel); border-radius: 16px; padding: 22px; box-shadow: var(--shadow); }
-section + section { margin-top: 20px; }
-.columns > section, #adjust[hidden] + section { margin-top: 0; }
-.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 8px; }
-.tiles button { text-align: left; font-size: 14px; padding: 10px 11px; }
-.wide { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.columns { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; }
+.three { grid-template-columns: minmax(0, 1fr) 270px 284px; }
+section { background: var(--panel); border-radius: 16px; padding: 14px 18px 16px; box-shadow: var(--shadow); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 6px; }
+.tiles button { text-align: left; font-size: 13px; padding: 7px; }
+.wide { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { font-size: 13px; padding: 6px 9px; }
 [aria-pressed=true] { background: var(--chosen); color: var(--on-chosen); font-weight: 600; }
 small { display: block; font-size: 13px; font-weight: 400; color: var(--soft); }
 [aria-pressed=true] small { color: inherit; }
-.row { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 18px; }
+.row { display: grid; grid-template-columns: 76px 1fr auto; align-items: center; gap: 4px 10px; margin-top: 12px; }
 h2 + .row { margin-top: 0; }
 .row > :first-child, .row output { color: var(--soft); }
-.row > input[type=range], .row > .swatches { grid-column: 1 / -1; grid-row: 2; }
-.row > output { grid-column: 2; grid-row: 1; }
+.row > .swatches { grid-column: 1 / -1; }
+.row > input[type=checkbox] { grid-column: 3; }
+.row > label:has(small) { grid-column: 1 / 3; }
 input[type=range] { appearance: none; width: 100%; height: 20px; margin: 0; background: none; cursor: pointer; }
 input[type=range]::-webkit-slider-runnable-track { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--accent) var(--fill, 0%), var(--line) 0); }
 input[type=range]::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; margin-top: -6.5px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); }
@@ -84,24 +85,30 @@ input[type=range]::-moz-range-track { height: 5px; border-radius: 3px; backgroun
 input[type=range]::-moz-range-progress { height: 5px; border-radius: 3px; background: var(--accent); }
 input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--accent); border: 3px solid var(--panel); box-shadow: 0 0 0 1px var(--accent); }
 input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; margin: 2px; }
-.swatches { display: flex; flex-wrap: wrap; gap: 9px; align-items: center; }
-.swatches .dot { width: 27px; height: 27px; border-radius: 50%; border: 1px solid var(--line); padding: 0; }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.swatches .dot { width: 24px; height: 24px; border-radius: 50%; border: 1px solid var(--line); padding: 0; }
 .swatches [aria-pressed=true] { outline: 2px solid var(--accent); outline-offset: 2px; }
-.swatches input { width: 44px; height: 34px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: none; cursor: pointer; }
-.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 22px; }
+.swatches input { width: 44px; height: 30px; padding: 3px; border: 1px solid var(--line); border-radius: 9px; background: none; cursor: pointer; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
 .main { background: var(--accent); color: var(--on-accent); padding: 9px 22px; font-weight: 600; }
 .main:hover { background: var(--accent); filter: brightness(1.08); }
 .hint { color: var(--soft); margin: 0; }
-@media (max-width: 860px) { .columns { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 960px) {
+  .columns { grid-template-columns: 1fr 1fr; }
+  .columns > :first-child { grid-column: 1 / -1; }
+}
 @media (max-width: 640px) {
-  main { padding: 14px 10px 40px; }
+  main { padding: 10px 10px 24px; }
+  .columns { grid-template-columns: minmax(0, 1fr); }
+  .tiles { grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); }
+  .wide { grid-template-columns: 1fr 1fr; }
   header { grid-template-columns: 1fr auto; }
   nav { grid-column: 1 / -1; grid-row: 2; }
   nav button { flex: 1; padding: 8px 4px; }
   #stage { padding: 10px 8px; border-radius: 14px; }
   #caption { flex-direction: column; gap: 2px; padding: 0 6px; }
   #message { text-align: left; }
-  section { padding: 18px 16px; }
+  section { padding: 14px; }
 }
 </style>
 </head>
@@ -148,23 +155,22 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; m
     <div id="caption"><div><b id="showing"></b><span id="about"></span></div><div id="message" role="status"></div></div>
   </div>
 
-  <div class="columns" data-panel="lighting">
+  <div class="columns three" data-panel="lighting">
     <section><h2>Effect</h2><div class="tiles" id="effects"></div></section>
-    <div>
-      <section id="adjust">
-        <h2>Adjust</h2>
-        <div class="row" data-for="brightness"><label for="brightness">Brightness</label><input id="brightness" type="range" min="0" max="4"><output></output></div>
-        <div class="row" data-for="speed"><label for="speed">Speed</label><input id="speed" type="range" min="0" max="4"><output></output></div>
-        <div class="row" data-for="color"><span>Color</span><div class="swatches" id="effect-colors"></div></div>
-      </section>
-      <section>
-        <h2>Side lights</h2>
-        <div class="chips" id="side-modes"></div>
-        <div class="row" data-for="side-color"><span>Color</span><div class="swatches" id="side-colors"></div></div>
-        <div class="row" data-for="side-brightness"><label for="side-brightness">Brightness</label><input id="side-brightness" type="range" min="0" max="4"><output></output></div>
-        <div class="row" data-for="side-speed"><label for="side-speed">Speed</label><input id="side-speed" type="range" min="0" max="4"><output></output></div>
-      </section>
-    </div>
+    <section id="adjust">
+      <h2>Adjust</h2>
+      <div class="row" data-for="brightness"><label for="brightness">Brightness</label><input id="brightness" type="range" min="0" max="4"><output></output></div>
+      <div class="row" data-for="speed"><label for="speed">Speed</label><input id="speed" type="range" min="0" max="4"><output></output></div>
+      <div class="row" data-for="color"><span>Color</span><div class="swatches" id="effect-colors"></div></div>
+      <p class="hint" id="fixed">Nothing to adjust for this one.</p>
+    </section>
+    <section>
+      <h2>Side lights</h2>
+      <div class="chips" id="side-modes"></div>
+      <div class="row" data-for="side-color"><span>Color</span><div class="swatches" id="side-colors"></div></div>
+      <div class="row" data-for="side-brightness"><label for="side-brightness">Brightness</label><input id="side-brightness" type="range" min="0" max="4"><output></output></div>
+      <div class="row" data-for="side-speed"><label for="side-speed">Speed</label><input id="side-speed" type="range" min="0" max="4"><output></output></div>
+    </section>
   </div>
 
   <div data-panel="keys">
@@ -550,7 +556,7 @@ function draw() {
   press("#effects", state.effect);
   $('#effects [data-value="21"]').hidden = state.link === "receiver";
   for (const name of ["brightness", "speed", "color"]) $(`[data-for=${name}]`).hidden = !effect[name];
-  $("#adjust").hidden = !effect.brightness;
+  $("#fixed").hidden = !!effect.brightness;
   slider("#brightness", state.brightness);
   slider("#speed", state.speed);
   press("#effect-colors", state.color);
