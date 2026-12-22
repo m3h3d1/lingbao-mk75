@@ -1,3 +1,4 @@
+import json
 import unittest
 from unittest.mock import patch
 
@@ -97,6 +98,57 @@ class ProtocolTests(unittest.TestCase):
             protocol.validate_profile({**profile, "side": {**profile["side"], "color": 7}})
         config[0x13] = 7
         self.assertNotIn("side", protocol.lighting_profile(config))
+
+    def test_backup_restores_settings_and_colors_but_never_the_key_map(self):
+        config = bytearray(128)
+        config[10], config[-2:] = 12, b"\x5a\xa5"
+        table = bytearray(range(128)) * 3
+        layers = [bytearray(508) + b"\0\0\x5a\xa5" for _ in range(4)]
+        layers[1][0] = 7
+        current = {"config": config, "table": table}
+        commands = []
+
+        def ioctl(_device, _request, report):
+            commands.append(report[1])
+            if report[1] == 0x04:
+                current["config"] = report[8:136]
+            elif report[1] == 0x06:
+                current["table"] = report[8:386] + current["table"][378:]
+
+        with (
+            patch.object(protocol, "read_config", side_effect=lambda _: bytearray(current["config"])),
+            patch.object(protocol, "_read_color_table", side_effect=lambda _: bytearray(current["table"])),
+            patch.object(protocol, "read_key_layer", side_effect=lambda _, layer: layers[layer]),
+            patch.object(protocol.fcntl, "ioctl", side_effect=ioctl),
+            patch.object(protocol.time, "sleep"),
+        ):
+            data = json.loads(json.dumps(protocol.backup(None)))
+            self.assertEqual(protocol.restore_backup(None, config, data), (config, True))
+            self.assertEqual(commands, [])
+
+            changed = bytearray(config)
+            changed[10] = 13
+            current.update(config=changed, table=bytearray(384))
+            layers[1][0] = 8
+            restored, same_keys = protocol.restore_backup(None, changed, data)
+            self.assertEqual(commands, [0x06, 0x04])
+            self.assertEqual(restored, config)
+            self.assertEqual(current["table"], table[:378] + bytes(6))
+            self.assertFalse(same_keys)
+
+            commands.clear()
+            wireless = bytearray(config)
+            wireless[0x0E] = 2
+            for bad in (
+                {**data, "backup": 2}, {**data, "extra": 1}, {**data, "settings": wireless.hex()},
+                {**data, "settings": data["settings"][:-4] + "0000"}, {**data, "colors": "00"},
+                {**data, "key_map": data["key_map"][:3]}, {**data, "key_map": [None] * 4}, [], None,
+            ):
+                with self.assertRaises(ValueError):
+                    protocol.restore_backup(None, config, bad)
+            with self.assertRaisesRegex(ValueError, "cable"):
+                protocol.restore_backup(None, wireless, data)
+            self.assertEqual(commands, [])
 
     def test_effect_color_sleep_and_debounce_change_only_their_own_bits(self):
         config = bytearray(128)

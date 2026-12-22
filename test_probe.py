@@ -290,6 +290,35 @@ class ProbeTests(unittest.TestCase):
                     self.assertEqual(probe.main([*base, "--set-debounce", "5"]), 0)
                     self.assertEqual(device.call_args.args[1:], (config, None, 5, write))
 
+    def test_backup_and_restore_commands(self):
+        with tempfile.TemporaryDirectory() as directory:
+            node, path = Path(directory) / "hidraw1", Path(directory) / "backup.json"
+            node.touch()
+            config = bytearray(128)
+            output = io.StringIO()
+            with (
+                patch.object(probe, "discover_devices", return_value=[(node, "MK75")]) as discover,
+                patch.object(probe, "read_config", return_value=config),
+                patch.object(probe, "backup", return_value={"backup": 1}),
+                patch.object(probe, "validate_backup") as validate,
+                patch.object(probe, "restore_backup", return_value=(config, False)) as restore,
+                contextlib.redirect_stdout(output), contextlib.redirect_stderr(io.StringIO()),
+            ):
+                self.assertEqual(probe.main(["--backup", str(path)]), 0)
+                self.assertEqual(json.loads(path.read_text()), {"backup": 1})
+                self.assertEqual(probe.main(["--backup", str(path)]), 1)
+                self.assertEqual(probe.main(["--restore", str(path)]), 0)
+                self.assertEqual(restore.call_args.args[1:], (config, {"backup": 1}))
+                self.assertIn("key map differs", output.getvalue())
+                restore.reset_mock()
+                discover.return_value = [(node, probe.BLUETOOTH_NAME)]
+                self.assertEqual(probe.main(["--restore", str(path)]), 1)
+                self.assertEqual(probe.main(["--backup", str(path) + "2"]), 1)
+                validate.side_effect = ValueError("bad")
+                with self.assertRaises(SystemExit):
+                    probe.main(["--restore", str(path)])
+                restore.assert_not_called()
+
     def test_music_settings_are_checked_before_discovery(self):
         with patch.object(probe, "discover_devices") as discover, contextlib.redirect_stderr(io.StringIO()):
             for args in (["--music-gentle"], ["--music-mode", "1", "--music-color", "red"]):

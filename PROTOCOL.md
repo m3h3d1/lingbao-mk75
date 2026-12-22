@@ -100,6 +100,10 @@ The wired reply to `06 86 00 00 01 00 80 01` contains 384 bytes after its header
 
 The Windows matrix matches USB slot records at 0 (Esc), 9 (A), 12 (F1), 14 (W), 15 (S), 21 (D), 35 (Space), 81 (Enter), 83 (Left Arrow), 88 (Up Arrow), 89 (Down Arrow), and 95 (Right Arrow). The tested device has 91 populated records through slot 95. All 74 CLI key names were cross-checked against the MK75 profile's virtual-key and slot fields. Custom mode visually confirmed Esc, A, F1, Space, Enter, WASD, and all four arrow keys. The tests used separate colors, and the original profile and full palette were restored and verified each time.
 
+### Key layers
+
+Byte 2 of the `0x83` request selects the layer. The driver loops over layers 0–3 (`0x49bdb3`), and each returned a stable 512-byte block ending in `5a a5`. The tested keyboard has 91 entries on layer 0, 41 on layer 1 (Fn), and none on layers 2 and 3. Layer 4 returned changing data without the end marker, so it is not a layer. Reading them left settings and colors unchanged.
+
 ### Custom-color apply path
 
 The Windows UI marks a group dirty when selecting custom mode at `0x430604` (update mask `0x12`). Changing a color at `0x4308dc` sets the group bit and queues `0x10` at `0x43091b`. Apply at `0x4312f3` uses `0x52` for the custom entry. At `0x49bfda` the device writer tests `0x20` or `0x10` with a matching custom index, then checks the dirty group. It sends colors before configuration when both change.

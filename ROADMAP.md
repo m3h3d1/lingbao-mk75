@@ -9,7 +9,7 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 | Feature | What it does | What is known |
 | --- | --- | --- |
 | Any RGB color for effects | Goes beyond the 7 fixed colors | Separate 512-byte table: read `0x8a`, write `0x0a`. One report says reading it right after a settings write turns the lights off [1] |
-| Full backup and restore | Saves settings, key colors and key map to a file | Needed before key remapping |
+| Key map restore | Puts back a key map saved by `--backup` | Needed before key remapping. The map is saved, but writing it has not been tried |
 | Key colors over the receiver | Sets key colors without the cable | Listed as working on the F75 [2][3] |
 | Music over wireless | Runs music modes without the cable | Works on the F75 at lower frame rates, with simpler effects over Bluetooth [4] |
 | Battery level | Shows the charge | One MK75 project supports it [5]. The Windows profile hides it (`ShowPower=0`) |
@@ -44,7 +44,7 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 
 ## Suggested order
 
-1. Full backup and restore
+1. Key map restore
 2. Key remapping
 3. Macros
 

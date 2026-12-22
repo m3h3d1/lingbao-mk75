@@ -17,8 +17,9 @@ import wireless
 from music import MODES, NAMES, RATE, TICK, frame
 from protocol import (
     BRIGHTNESS_EFFECTS, COLOR_SLOTS, CUSTOM_EFFECT, EFFECT_COLORS, EFFECT_MODES, SIDE_COLORS, SIDE_MODES,
-    SLEEP_SECONDS, SPEED_EFFECTS, apply_profile, describe_device, describe_lighting, describe_side_light, lighting_profile, read_colors, read_config, read_key_map, set_color,
-    update_device, update_lighting, update_side_light, validate_profile,
+    SLEEP_SECONDS, SPEED_EFFECTS, apply_profile, backup, describe_device, describe_lighting, describe_side_light,
+    lighting_profile, read_colors, read_config, read_key_map, restore_backup, set_color, update_device,
+    update_lighting, update_side_light, validate_backup, validate_profile,
 )
 
 FRAME_GAP = 0.05
@@ -93,7 +94,7 @@ def select_device(matches, selected):
     return matches[0][0]
 
 
-def parse_profile(path, parser):
+def parse_profile(path, parser, validate=validate_profile):
     def unique_fields(pairs):
         fields = dict(pairs)
         if len(fields) != len(pairs):
@@ -102,9 +103,9 @@ def parse_profile(path, parser):
 
     try:
         profile = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_fields)
-        validate_profile(profile)
+        validate(profile)
     except (OSError, ValueError) as error:
-        parser.error(f"invalid profile {path}: {error}")
+        parser.error(f"invalid file {path}: {error}")
     return profile
 
 
@@ -201,6 +202,10 @@ def main(argv=None):
                            help="lower reacts faster but can cause double presses")
     operation.add_argument("--save-profile", type=Path, metavar="FILE", help="save the active effect and levels to a new JSON file")
     operation.add_argument("--load-profile", type=Path, metavar="FILE", help="apply a saved lighting profile")
+    operation.add_argument("--backup", type=Path, metavar="FILE",
+                           help="save all settings, key colors and the key map to a new JSON file")
+    operation.add_argument("--restore", type=Path, metavar="FILE",
+                           help="restore settings and key colors from a backup (not the key map)")
     operation.add_argument("--music-pulse", action="store_true", help="pulse Esc from host audio until Ctrl-C")
     operation.add_argument("--music-mode", type=int, choices=list(MODES),
                            metavar="N",
@@ -238,7 +243,7 @@ def main(argv=None):
     device_write = args.set_sleep is not None or args.set_debounce is not None
     effect_color = None if args.set_effect_color is None else EFFECT_COLORS.index(args.set_effect_color)
     writes = side_write or device_write or effect_color is not None or args.music_pulse or args.music_mode or any(value is not None for value in (
-        args.set_color, args.set_brightness, args.set_speed, args.set_effect, args.load_profile,
+        args.set_color, args.set_brightness, args.set_speed, args.set_effect, args.load_profile, args.restore,
     ))
     if not args.music_mode and (args.music_color or args.music_brightness or args.music_gentle):
         parser.error("--music-color, --music-brightness and --music-gentle require --music-mode")
@@ -248,6 +253,7 @@ def main(argv=None):
             parser.error("--music-color requires six RGB hex digits")
         music_color = tuple(bytes.fromhex(args.music_color))
     profile = parse_profile(args.load_profile, parser) if args.load_profile else None
+    saved_backup = parse_profile(args.restore, parser, validate_backup) if args.restore else None
     slot = color = None
     if args.set_color:
         slot_text, color_text = args.set_color
@@ -261,7 +267,7 @@ def main(argv=None):
         if not 0 <= slot < COLOR_SLOTS or len(color_text) != 6 or len(color) != 3:
             parser.error("--set-color requires slot 0–125 and six RGB hex digits")
 
-    discovery_only = not (args.read_config or args.read_key_map or args.read_colors or writes or args.save_profile)
+    discovery_only = not (args.read_config or args.read_key_map or args.read_colors or writes or args.save_profile or args.backup)
     try:
         matches = discover_devices()
         if not discovery_only or args.device is not None or not matches:
@@ -315,14 +321,14 @@ def main(argv=None):
                 set_color(device, slot, tuple(color))
                 print(f"Saved color in slot {slot}: #{color.hex()}")
                 return 0
-            if args.save_profile:
-                operation_name = "profile save"
-                config = read_config(device)
-                saved = lighting_profile(config, device)
-                with args.save_profile.open("x", encoding="utf-8") as output:
+            if args.save_profile or args.backup:
+                operation_name = "backup" if args.backup else "profile save"
+                saved = backup(device) if args.backup else lighting_profile(read_config(device), device)
+                path = args.backup or args.save_profile
+                with path.open("x", encoding="utf-8") as output:
                     json.dump(saved, output, indent=2)
                     output.write("\n")
-                print(f"Saved lighting profile to {args.save_profile}")
+                print(f"Saved {'backup' if args.backup else 'lighting profile'} to {path}")
                 return 0
             operation_name = "configuration read"
             config = wireless.read_config(device) if cableless else read_config(device)
@@ -339,6 +345,12 @@ def main(argv=None):
             elif profile is not None:
                 operation_name = "profile load"
                 config = apply_profile(device, config, profile)
+            elif saved_backup is not None:
+                operation_name = "restore"
+                config, same_keys = restore_backup(device, config, saved_backup)
+                print("Restored settings and key colors.")
+                if not same_keys:
+                    print("The key map differs from the backup and was not changed.")
             elif side_write:
                 operation_name = "side-light update"
                 config = update_side_light(device, config, **side, write=wireless.write_config if cableless else None)

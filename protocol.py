@@ -11,6 +11,8 @@ EFFECT_MODES = {effect: int(effect == 18) for effect in range(1, 19)}
 CUSTOM_EFFECT = 21
 EFFECT_MODES[CUSTOM_EFFECT] = 1
 COLOR_SLOTS = 126
+KEY_LAYERS = 4
+CONNECTION = 0x0E  # 0 cable, 1 receiver, 2 Bluetooth
 BRIGHTNESS_EFFECTS = tuple(effect for effect in EFFECT_MODES if effect not in (4, 7, CUSTOM_EFFECT))
 SPEED_EFFECTS = BRIGHTNESS_EFFECTS[1:]
 COLOR_EFFECTS = tuple(effect for effect in BRIGHTNESS_EFFECTS if effect not in (3, 15, 16, 17))
@@ -38,14 +40,19 @@ def read_config(device):
     return config
 
 
-def read_key_map(device):
-    header = bytes.fromhex("06 83 00 00 01 00 00 02")
+def read_key_layer(device, layer):
+    header = bytes((0x06, 0x83, layer, 0, 1, 0, 0, 2))
     response, length = query_report(device, header)
     if length != len(response) or response[:8] != header or response[-2:] != b"\x5a\xa5":
         raise ValueError(f"Unexpected key-map reply ({length} bytes)")
+    return response[8:]
+
+
+def read_key_map(device):
+    layer = read_key_layer(device, 0)
     entries = {}
     for index in range(127):
-        entry = response[8 + index * 4:12 + index * 4]
+        entry = layer[index * 4:4 + index * 4]
         if any(entry):
             entries[index] = bytes(entry)
     return entries
@@ -298,6 +305,55 @@ def _write_config(device, updated):
     request = bytearray(520)
     request[:136] = b"\x06\x04" + CONFIG_HEADER + updated
     return _write_verified(device, request, read_config, updated, "Configuration", "--read-config")
+
+
+def backup(device):
+    data = {
+        "backup": 1,
+        "settings": read_config(device).hex(),
+        "colors": _read_color_table(device).hex(),
+        "key_map": [read_key_layer(device, layer).hex() for layer in range(KEY_LAYERS)],
+    }
+    validate_backup(data)
+    return data
+
+
+def validate_backup(data):
+    if not isinstance(data, dict) or data.keys() != {"backup", "settings", "colors", "key_map"} or data["backup"] != 1:
+        raise ValueError("Expected an MK75 backup file")
+    layers = data["key_map"]
+    if not isinstance(layers, list) or len(layers) != KEY_LAYERS:
+        raise ValueError(f"Expected {KEY_LAYERS} key layers")
+    for name, text, size in (
+        ("settings", data["settings"], 128), ("colors", data["colors"], 384), *(("key map", layer, 512) for layer in layers)
+    ):
+        if not isinstance(text, str) or not re.fullmatch(rf"[0-9a-f]{{{size * 2}}}", text):
+            raise ValueError(f"Backup {name} must be {size} bytes")
+        if name != "colors" and not text.endswith("5aa5"):
+            raise ValueError(f"Backup {name} has no end marker")
+    settings = bytes.fromhex(data["settings"])
+    _active_effect(settings)
+    if settings[CONNECTION] != 0 or not _side_values_known(settings) or not _device_values_known(settings):
+        raise ValueError("Backup settings have unexpected values")
+
+
+def restore_backup(device, config, data):
+    """Restore settings and key colors. Return them and whether the key map matches the backup."""
+    validate_backup(data)
+    if config[CONNECTION] != 0:
+        raise ValueError("The keyboard did not return cable settings")
+    same_keys = all(
+        read_key_layer(device, layer).hex() == saved for layer, saved in enumerate(data["key_map"])
+    )
+    table = _read_color_table(device)
+    updated = bytearray.fromhex(data["colors"])
+    updated[378:] = table[378:]
+    if updated != table:
+        _write_colors(device, updated)
+    settings = bytearray.fromhex(data["settings"])
+    if settings != config:
+        config = _write_config(device, settings)
+    return config, same_keys
 
 
 def describe_lighting(config):

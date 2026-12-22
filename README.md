@@ -30,7 +30,7 @@ python3 probe.py --read-key-map
 python3 probe.py --read-colors
 ```
 
-The following commands change stored settings. To take a backup first, see [Profiles](#profiles-and-a-reversible-usb-check).
+The following commands change stored settings. To take a backup first, see [Full backup](#full-backup).
 
 ```sh
 python3 probe.py --set-effect 15
@@ -94,6 +94,17 @@ python3 probe.py --set-debounce 3
 `--set-sleep` is the idle time in seconds before the keyboard sleeps when wireless: 0 (never), 30, 60, 90, 120, 180, 240, 300, 600, 900 or 1200. Never sleeping drains the battery faster. It is not yet known whether a time set over the cable also applies over Bluetooth and the receiver.
 
 `--set-debounce` runs from 1 to 5. Lower levels react faster but can cause double presses. Raise it if keys repeat.
+
+## Full backup
+
+```sh
+python3 probe.py --backup backup.json
+python3 probe.py --restore backup.json
+```
+
+A backup holds all settings, all key colors and the full key map including the Fn layers. It needs the cable and never overwrites a file. Restoring puts back the settings and key colors. It does not write the key map; it only tells you if the map differs from the backup. The effect color table and macros are not saved, and this tool never changes them.
+
+Restore a backup only to the keyboard it came from. If a restore stops partway, run it again. [Profiles](#profiles-and-a-reversible-usb-check) are smaller: they save one lighting look.
 
 ## Profiles and a reversible USB check
 
