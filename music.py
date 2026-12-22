@@ -82,6 +82,7 @@ RECTS = {int(slot): tuple(map(int, rect.split(","))) for slot, rect in (
 # Keys that pick out the six keyboard rows: F1, 1, Q, A, X, Space.
 ROW_KEYS = (12, 7, 8, 9, 16, 35)
 BLACK = (0, 0, 0)
+BOOST, GENTLE_BOOST = 1.8, 1.2  # auto gain for bands above the average
 
 
 def rows():
@@ -117,9 +118,9 @@ def levels(samples):
     return result
 
 
-def auto_gain(raw):
+def auto_gain(raw, boost=BOOST):
     threshold = sum(raw[:10]) // 10
-    return [min(100, int(max(0, value) * (1.8 if max(0, value) > threshold else 0.5)))
+    return [min(100, int(max(0, value) * (boost if max(0, value) > threshold else 0.5)))
             for value in raw]
 
 
@@ -148,6 +149,8 @@ class Mode:
     wave_ticks = 5  # None for modes without a wave
     units = COLUMNS
     palette, hold, blend = WAVE, 120, 450
+    sparks, loudness = SPARKS, LOUDNESS_COLORS
+    brightness, boost = 4, BOOST
 
     def __init__(self, key_slots, rng=None):
         self.key_slots = key_slots
@@ -160,6 +163,15 @@ class Mode:
         self.history = [[0] * len(FREQUENCIES)] * 3
         self.level = self.history[0]
         self.ticks = 0
+
+    def style(self, color=None, brightness=4, gentle=False):
+        """Use one colour, a brightness of 1-4 or a weaker level boost."""
+        if color:
+            self.palette = (color,) * len(self.palette)
+            self.sparks = (color,) * len(SPARKS)
+            self.loudness = tuple((limit, color) for limit, _ in LOUDNESS_COLORS)
+        self.brightness = brightness
+        self.boost = GENTLE_BOOST if gentle else BOOST
 
     def slot(self, name):
         return self.key_slots.get(ALIASES.get(name, name))
@@ -174,14 +186,16 @@ class Mode:
         """Take 20 ms of audio and return the next frame, or None to send nothing."""
         self.samples.extend(samples)
         if len(self.samples) >= BLOCK:
-            self.history = self.history[1:] + [auto_gain(levels(self.samples[:BLOCK]))]
+            self.history = self.history[1:] + [auto_gain(levels(self.samples[:BLOCK]), self.boost)]
             self.level = [sum(band) // 3 for band in zip(*self.history)]
             del self.samples[:BLOCK]
         self.ticks += 1
         if self.wave_ticks and self.ticks % self.wave_ticks == 0:
             self._advance_wave()
         lit = self.draw()
-        return None if lit is None else frame(lit)
+        if lit is None:
+            return None
+        return frame({slot: scale(color, self.brightness, 4) for slot, color in lit.items()})
 
     def _advance_wave(self):
         period = self.hold + self.blend
@@ -272,7 +286,7 @@ class LightField(Mode):
     def draw(self):
         level = self.level[2] if self.level[2] > 0 else self.level[12]
         if level > 0 and level >= self.peak:
-            self.tint = next(color for limit, color in LOUDNESS_COLORS if level <= limit)
+            self.tint = next(color for limit, color in self.loudness if level <= limit)
             self.peak = level
         else:
             self.peak = max(0, self.peak - min(10, self.peak - level))
@@ -317,7 +331,7 @@ class Blooming(Beat):
         level = self.level[1]
         if self.beat(level, 50):
             self.size = level * 4
-            self.tint = SPARKS[self.random.randrange(8)]
+            self.tint = self.sparks[self.random.randrange(8)]
             self.centre = ((self.random.randrange(56) + 5) * 10,
                            self.random.randrange(81) - 40 + 155)
             self.radius = 0
@@ -342,7 +356,7 @@ class Blooming(Beat):
             side = level * 3
             x = (self.random.randrange(60) + 1) * 10
             y = (self.random.randrange(23) + 2) * 10
-            color = SPARKS[self.random.randrange(8)]
+            color = self.sparks[self.random.randrange(8)]
             for key, (left, top, right, bottom) in RECTS.items():
                 if left >= x and top >= y and right <= x + side and bottom <= y + side:
                     lit[key] = color

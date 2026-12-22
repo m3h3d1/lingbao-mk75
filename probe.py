@@ -7,6 +7,7 @@ import contextlib
 import fcntl
 import json
 import os
+import re
 import signal
 import subprocess
 import time
@@ -165,8 +166,9 @@ def music_pulse(device, config):
             send_frame(device, bytes((min(255, peak // 128), 0, 0, 1, 0)))
 
 
-def music_mode(device, config, number):
+def music_mode(device, config, number, color=None, brightness=4, gentle=False):
     mode = MODES[number](KEY_SLOTS)
+    mode.style(color, brightness, gentle)
     options = (f"--rate={RATE}", "--channels=2", "--latency-msec=20")
     with host_audio(device, config, frame({}), *options) as read:
         sent = 0.0
@@ -204,6 +206,10 @@ def main(argv=None):
     operation.add_argument("--set-side-color", choices=SIDE_COLORS, help="side color for steady and breathing")
     operation.add_argument("--set-side-brightness", type=int, choices=range(5), metavar="0–4")
     operation.add_argument("--set-side-speed", type=int, choices=range(5), metavar="0–4")
+    parser.add_argument("--music-color", metavar="RRGGBB", help="use one color in --music-mode")
+    parser.add_argument("--music-brightness", type=int, choices=range(1, 5), metavar="1–4",
+                        help="--music-mode brightness, default 4")
+    parser.add_argument("--music-gentle", action="store_true", help="lower bars and weaker reactions in --music-mode")
     parser.add_argument("--device", type=Path, help="wired HID device path, required for writes")
     args = parser.parse_args(argv)
 
@@ -229,6 +235,13 @@ def main(argv=None):
     ))
     if writes and args.device is None:
         parser.error("writes require --device with the path of your MK75")
+    if not args.music_mode and (args.music_color or args.music_brightness or args.music_gentle):
+        parser.error("--music-color, --music-brightness and --music-gentle require --music-mode")
+    music_color = None
+    if args.music_color is not None:
+        if not re.fullmatch(r"[0-9a-fA-F]{6}", args.music_color):
+            parser.error("--music-color requires six RGB hex digits")
+        music_color = tuple(bytes.fromhex(args.music_color))
     profile = parse_profile(args.load_profile, parser) if args.load_profile else None
     slot = color = None
     if args.set_color:
@@ -314,7 +327,9 @@ def main(argv=None):
                 return 0
             elif args.music_mode:
                 operation_name = "music audio"
-                music_mode(device, config, args.music_mode)
+                music_mode(
+                    device, config, args.music_mode, music_color, args.music_brightness or 4, args.music_gentle
+                )
                 return 0
             elif profile is not None:
                 operation_name = "profile load"

@@ -105,6 +105,20 @@ class MusicTests(unittest.TestCase):
             debug.main(["1", "--seconds", "1", "--out", directory])
             self.assertEqual((Path(directory) / "mode1.png").read_bytes()[:4], b"\x89PNG")
 
+    def test_style_sets_one_color_brightness_and_gentle_levels(self):
+        samples = debug.test_tone(1)
+        for number, mode_class in music.MODES.items():
+            mode = mode_class(KEY_SLOTS, random.Random(1))
+            mode.style((200, 100, 0), brightness=2)
+            frames = [mode.tick(samples[i:i + music.TICK]) for i in range(0, len(samples), music.TICK)]
+            keys = [payload[i:i + 3] for payload in frames if payload for i in range(0, 378, 3)]
+            self.assertTrue(any(any(key) for key in keys), number)
+            self.assertTrue(all(red <= 100 and abs(red - 2 * green) <= 2 and not blue
+                                for red, green, blue in keys), number)
+        raw = [60] * 5 + [40] * 18
+        self.assertLess(sum(music.auto_gain(raw, music.GENTLE_BOOST)), sum(music.auto_gain(raw)))
+
+
 
 if __name__ == "__main__":
     unittest.main()

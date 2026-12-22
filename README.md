@@ -148,6 +148,14 @@ python3 debug.py 1 9 --live # chosen modes, current desktop audio
 
 It shows what the program sends, not what the keyboard does with it.
 
+Three options change how a mode looks:
+
+```sh
+python3 probe.py --device "$device" --music-mode 1 --music-color 00ffff --music-brightness 2 --music-gentle
+```
+
+`--music-color` uses one color, `--music-brightness` runs from 1 to 4, and `--music-gentle` keeps bars lower. Without them a mode looks as before.
+
 ## Project files
 
 - [probe.py](probe.py) provides device discovery and the command line.

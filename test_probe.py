@@ -246,6 +246,13 @@ class ProbeTests(unittest.TestCase):
                         self.assertEqual(probe.main(["--device", str(node), "--set-effect", "21"]), 1)
                     self.assertIn("through the receiver", output.getvalue())
 
+    def test_music_settings_are_checked_before_discovery(self):
+        with patch.object(probe, "discover_devices") as discover, contextlib.redirect_stderr(io.StringIO()):
+            for args in (["--music-gentle"], ["--music-mode", "1", "--music-color", "red"]):
+                with self.assertRaises(SystemExit):
+                    probe.main(["--device", "/dev/hidraw1", *args])
+        discover.assert_not_called()
+
     def test_invalid_profile_is_rejected_before_device_discovery(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "bad.json"
