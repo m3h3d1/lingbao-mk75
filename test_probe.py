@@ -1,6 +1,7 @@
 import contextlib
 import io
 import json
+import signal
 import tempfile
 import unittest
 from pathlib import Path
@@ -133,6 +134,62 @@ class ProbeTests(unittest.TestCase):
             bytes.fromhex("06 08 00 00 01 00 05 00"),
         ])
         self.assertEqual(reports[-1][8:13], bytes.fromhex("00 00 00 01 00"))
+
+    def test_second_interrupt_does_not_stop_the_restore(self):
+        config = bytearray(128)
+        config[10] = 13
+        restored = []
+
+        def update(_device, _config, _brightness, _speed, effect):
+            if effect == 13:
+                signal.raise_signal(signal.SIGINT)
+                restored.append(effect)
+
+        handler = signal.getsignal(signal.SIGINT)
+        with (
+            patch.object(probe.subprocess, "Popen"),
+            patch.object(probe.subprocess, "run"),
+            patch.object(probe, "update_lighting", update),
+            patch.object(probe, "read_config"),
+            patch.object(probe.fcntl, "ioctl"),
+        ):
+            with probe.host_audio(object(), config, bytes(3)):
+                raise KeyboardInterrupt
+        self.assertEqual(restored, [13])
+        self.assertIs(signal.getsignal(signal.SIGINT), handler)
+
+    def test_music_mode_spaces_frames_apart(self):
+        clock = [100.0]
+        sent = []
+
+        class Process:
+            def __init__(self, *_args, **_kwargs):
+                self.stdout = self
+                self.reads = 0
+            def read(self, size):
+                self.reads += 1
+                if self.reads > 10:
+                    raise KeyboardInterrupt
+                clock[0] += 0.02
+                return bytes(size)
+            def terminate(self): pass
+            def wait(self): return 0
+
+        config = bytearray(128)
+        config[10] = 7
+        with (
+            patch.object(probe.subprocess, "Popen", Process),
+            patch.object(probe.subprocess, "run"),
+            patch.object(probe, "update_lighting"),
+            patch.object(probe, "send_frame", lambda *_: sent.append(clock[0])),
+            patch.object(probe.time, "sleep"),
+            patch.object(probe.time, "monotonic", lambda: clock[0]),
+        ):
+            probe.music_mode(object(), config, 1)
+        # the last send is the closing blank frame
+        gaps = [later - earlier for earlier, later in zip(sent, sent[1:-1])]
+        self.assertTrue(gaps)
+        self.assertGreaterEqual(min(gaps), probe.FRAME_GAP - 1e-9)
 
     def test_invalid_profile_is_rejected_before_device_discovery(self):
         with tempfile.TemporaryDirectory() as directory:

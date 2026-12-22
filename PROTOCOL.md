@@ -121,6 +121,27 @@ The MK75 omits `ShowSideLED`, which defaults to 0 at `0x4121a7`. The serializer 
 
 With side lights on, Fn + Right Ctrl changed the visible side animation speed. During that check the main effect changed from 15 to 3, so it was restored to 15 afterward. The color shortcut started automatic side-color cycling. Fn + Right Shift changed the side-light mode. Later Fn + Right Alt presses visibly increased brightness, but a paired readback left the main configuration unchanged. The side shortcuts work on the keyboard itself. Their host command and state are not established, so software side-light writes are not exposed.
 
+### Music mode code
+
+These findings come from reading `OemDrv.exe`. All ten modes are ported in `music.py`. With the current frame format, mode 1 spread across the keyboard. Observations made with the earlier grouped format do not apply.
+
+- **Menu order.** `0x44af00–0x44afd7` stores each item's zero-based index, labelled `tc_music_mode<index+1>`, and `0x44a9f1` copies it to the mode variable `0x66f9ac`. The renderer `0x48c360` branches on it: 1 at `0x48c9cc`, 2 at `0x48da3a`, 3 `0x48d8b5`, 4 `0x48d6da`, 5 `0x48cf8a`, 6 `0x48d20c`, 7 `0x48ccf0`, 8 `0x48dbf4`, 9 `0x48e022`, 10 `0x48e514` (numbers are menu order).
+- **Layouts.** Mode 2 loads `flower.txt`, all others `stream_h.txt`. Modes 1 and 5 add `audiobar.txt`, mode 7 adds `happy.txt` (`0x48c7bc–0x48c938`).
+- **Capture.** WASAPI loopback, FFT of the left channel without a window, in blocks of the next power of two above 60 ms (4096 frames at 48 kHz). `0x490350` takes the power at the 23 frequencies listed at `0x6190f0` and converts it to `20*log10(power / 32767²)`.
+- **Levels.** `0x458f20` with Auto Gain (on by default): the threshold is the mean of the first 10 raw values, louder bands are multiplied by 1.8 and others by 0.5, capped at 100, then averaged over 3 blocks.
+- **Mode 1.** Ten bars of `audiobar.txt` use bands 1–8, and the last two reuse band 1. A bar lights `ceil(level*segments/100)` segments. Every fifth 20 ms tick, `0x48bf60` moves a red, blue, green wave across the `stream_h.txt` columns (multi-colour is the default).
+- **Mode 5** (`0x48cf93`). Each tick shifts band 1 into a 23-entry history, and bar `i` of `audiobar.txt` shows entry `i`. The colour wave advances every second tick.
+- **Mode 7** (`0x48ccf9`). The three bars of `happy.txt` use bands 1, 1 and 2. `0x48c2d0` gives the lit segments and the remainder, which scales the top segment's colour. The wave advances every fifth tick.
+- **Mode 2** (`0x48da44`). `flower.txt` rings open with band 1, which falls by at most 5 per tick; the outer ring is dimmed. `0x48c0c0` gives a six-colour wave, advanced every second tick.
+- **Mode 3** (`0x48d8c2`). One bar per keyboard row (rows found by `0x41e1e0`) using bands 1–6, every row limited to the first row's 13 keys.
+- **Mode 4** (`0x48d6e3`). Band 2, or band 12 when silent, picks one of seven colours and its brightness for all keys; it falls by at most 10 per tick.
+- **Mode 6** (`0x48d215`). When band 1 turns down at 50 or more, a circle of radius up to `band*2` grows from a random centre; a key's brightness follows how many corners are inside. Otherwise two random squares every third tick.
+- **Mode 8** (`0x48dbfd`). Each row grows a segment sized by its band, or fills at once. When band 2 turns down at 60 or more, all keys flash for two frames.
+- **Mode 9** (`0x48e02b`). Rows flicker outwards from the middle; a band of 50 or more starts a ripple. A beat on band 1 blanks two frames.
+- **Mode 10** (`0x48e59c`). Lights the keys under a sine wave with height from band 1, scrolling 20 degrees per tick.
+- **Not copied.** The single-colour and brightness settings, and GDI's exact ellipse edge (a circle test is used).
+- **Frame.** Command `0x08` with 378 bytes: R, G, B for each of 126 slots. `0x48ccca` picks this when device field `+0x234` is 1, which the MK75 class sets at `0x498d4e`. The grouped `R G B count slot…` format belongs to other devices; sent here, its bytes painted slots in order from the left. [keylux](https://github.com/SibteProf/keylux/blob/main/docs/PROTOCOL.md) reports the same layout, a floor of about 45 ms between writes (faster writes block key input) and a 400 ms wait after a configuration write. On the MK75, the full frame spread mode 1 across the keyboard instead of only the left side.
+
 ### User manual observations
 
 The supplied [MK75 user manual](../lingbao%20mk75%20manual.pdf) documents 16 built-in main-key RGB modes plus Off, selected by Fn + backslash. It describes driver-assisted music lighting with 10 selectable submodes and custom colors. It also says some dynamic modes may ignore color changes. These are user-facing claims and do not establish which Linux HID command implements them.

@@ -2,18 +2,24 @@
 """Locate the wired MK75's vendor HID interface and manage its lighting."""
 
 import argparse
+import array
+import contextlib
 import fcntl
 import json
 import os
+import signal
 import subprocess
+import time
 from pathlib import Path
 
+from music import MODES, NAMES, RATE, TICK, frame
 from protocol import (
     BRIGHTNESS_EFFECTS, COLOR_SLOTS, EFFECT_MODES, SPEED_EFFECTS, apply_profile, describe_lighting,
     lighting_profile, read_colors, read_config, read_key_map, set_color,
     update_lighting, validate_profile,
 )
 
+FRAME_GAP = 0.05
 EFFECT_NAMES = {
     1: "Fixed_on", 2: "Rainbow", 3: "Respire", 4: "Self-define",
     5: "Rotating windmill", 6: "Sine_wave", 7: "OFF", 8: "Colorful waterfall",
@@ -97,46 +103,77 @@ def parse_profile(path, parser):
     return profile
 
 
-def music_pulse(device, config):
+def send_frame(device, payload):
+    report = bytearray(520)
+    report[:8] = bytes.fromhex("06 08 00 00 01 00") + len(payload).to_bytes(2, "little")
+    report[8:8 + len(payload)] = payload
+    fcntl.ioctl(device, 0xC2084806, report)
+
+
+@contextlib.contextmanager
+def host_audio(device, config, off, *options):
+    """Capture desktop audio with the built-in effect off, then restore it."""
     original_effect = config[10]
-
-    def send(intensity):
-        report = bytearray(520)
-        report[:8] = bytes.fromhex("06 08 00 00 01 00 05 00")
-        report[8:13] = bytes((intensity, 0, 0, 1, 0))
-        fcntl.ioctl(device, 0xC2084806, report)
-
     process = None
+
+    def read(size):
+        samples = process.stdout.read(size)
+        if not samples:
+            raise ValueError("Audio capture stopped")
+        return samples
+
     try:
         update_lighting(device, config, None, None, 7)
+        time.sleep(0.4)  # the firmware repaints after a config write
         sink = subprocess.run(
             ["pactl", "get-default-sink"], check=True, capture_output=True, text=True
         ).stdout.strip()
         process = subprocess.Popen(
-            ["parec", f"--device={sink}.monitor", "--format=s16le", "--rate=8000", "--channels=1"],
+            ["parec", f"--device={sink}.monitor", "--format=s16le", *options],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
+        yield read
+    except KeyboardInterrupt:
+        pass
+    finally:
+        handler = signal.signal(signal.SIGINT, signal.SIG_IGN)
+        if process is not None:
+            process.terminate()
+            process.wait()
+        time.sleep(0.5)  # writing while Ctrl+C is still held stalls typing
+        try:
+            send_frame(device, off)
+        finally:
+            if original_effect != 7:
+                update_lighting(device, read_config(device), None, None, original_effect)
+            signal.signal(signal.SIGINT, handler)
+
+
+def music_pulse(device, config):
+    with host_audio(device, config, bytes((0, 0, 0, 1, 0)), "--rate=8000", "--channels=1") as read:
         while True:
-            samples = process.stdout.read(640)
-            if not samples:
-                raise ValueError("Audio capture stopped")
+            samples = read(800)  # 50 ms per frame
             peak = max(
                 (abs(int.from_bytes(samples[i:i + 2], "little", signed=True))
                  for i in range(0, len(samples) - 1, 2)),
                 default=0,
             )
-            send(min(255, peak // 128))
-    except KeyboardInterrupt:
-        pass
-    finally:
-        if process is not None:
-            process.terminate()
-            process.wait()
-        try:
-            send(0)
-        finally:
-            if original_effect != 7:
-                update_lighting(device, read_config(device), None, None, original_effect)
+            send_frame(device, bytes((min(255, peak // 128), 0, 0, 1, 0)))
+
+
+def music_mode(device, config, number):
+    mode = MODES[number](KEY_SLOTS)
+    options = (f"--rate={RATE}", "--channels=2", "--latency-msec=20")
+    with host_audio(device, config, frame({}), *options) as read:
+        sent = 0.0
+        pending = None
+        while True:
+            left = array.array("h", read(TICK * 4))[::2]
+            pending = mode.tick(left) or pending
+            # Frames closer than 45 ms apart make the keyboard drop key presses.
+            if pending and time.monotonic() - sent >= FRAME_GAP:
+                send_frame(device, pending)
+                sent, pending = time.monotonic(), None
 
 
 def main(argv=None):
@@ -154,6 +191,10 @@ def main(argv=None):
     operation.add_argument("--save-profile", type=Path, metavar="FILE", help="save the active effect and levels to a new JSON file")
     operation.add_argument("--load-profile", type=Path, metavar="FILE", help="apply a saved lighting profile")
     operation.add_argument("--music-pulse", action="store_true", help="pulse Esc from host audio until Ctrl-C")
+    operation.add_argument("--music-mode", type=int, choices=list(MODES),
+                           metavar="N",
+                           help="Windows music mode 1-10 until Ctrl-C: "
+                           + ", ".join(f"{i} {name}" for i, name in enumerate(NAMES, 1)))
     parser.add_argument("--device", type=Path, help="wired HID device path, required for writes")
     args = parser.parse_args(argv)
 
@@ -167,7 +208,7 @@ def main(argv=None):
             print(f"{effect:2}  {EFFECT_NAMES[effect]}  ({', '.join(controls) if controls else 'no level controls'})")
         return 0
 
-    writes = args.music_pulse or any(value is not None for value in (
+    writes = args.music_pulse or args.music_mode or any(value is not None for value in (
         args.set_color, args.set_brightness, args.set_speed, args.set_effect, args.load_profile,
     ))
     if writes and args.device is None:
@@ -242,6 +283,10 @@ def main(argv=None):
             if args.music_pulse:
                 operation_name = "music audio"
                 music_pulse(device, config)
+                return 0
+            elif args.music_mode:
+                operation_name = "music audio"
+                music_mode(device, config, args.music_mode)
                 return 0
             elif profile is not None:
                 operation_name = "profile load"

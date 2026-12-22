@@ -13,7 +13,7 @@ python3 probe.py
 
 Several keyboards share USB ID `258a:010c`. Confirm which path appears when you plug in the MK75. Run discovery again after reconnecting. Bluetooth and possible receiver matches are informational only.
 
-Use your current path below. All writes and any read with multiple candidates need an explicit path. If access is denied, grant your account temporary access to that node with `sudo setfacl -m "u:$USER:rw" "$device"` after setting `device`. Recheck access after reconnecting.
+Use your current path below. All writes and any read with multiple candidates need an explicit path. If access is denied, grant your account temporary access to that node with `sudo setfacl -m "u:${USER}:rw" "$device"` after setting `device`. Recheck access after reconnecting.
 
 ```sh
 device=/dev/hidraw2
@@ -78,11 +78,33 @@ Run a red pulse on Esc using Linux audio capture. The `parec` and `pactl` comman
 python3 probe.py --device "$device" --music-pulse
 ```
 
-This mode uses live audio peak level. With Spotify playing, Esc lit red. Pausing playback turned Esc off, and resuming lit it again. Ctrl+C restored effect 15 and the full configuration readback showed the original settings. The other nine music submodes are not implemented.
+This mode uses live audio peak level. With Spotify playing, Esc lit red. Pausing playback turned Esc off, and resuming lit it again. Ctrl+C restored effect 15 and the full configuration readback showed the original settings.
+
+`--music-mode N` ports the ten Windows music modes, which follow desktop audio. Press Ctrl+C to stop.
+
+| N | Mode | Look | On the keyboard |
+|---|---|---|---|
+| 1 | Audio dance | Coloured bars | Lights spread across the keyboard |
+| 2 | Dazzling | Rings from the centre | Not yet checked |
+| 3 | Clouds rise and snow fly | One bar per row | Not yet checked |
+| 4 | Light field change | Whole keyboard changes colour with loudness | Not yet checked |
+| 5 | The gurgling stream | Bass pulses moving left to right | Not yet checked |
+| 6 | Blooming | Circles on each beat, small squares between | Not yet checked |
+| 7 | Pearl falling jade plate | Three wide bars | Not yet checked |
+| 8 | Clouds follow the moon | Drops along rows, flash on beats | Not yet checked |
+| 9 | Mountains and flowing waters | Ripples from the middle of each row | Not yet checked |
+| 10 | Raining like silk | Scrolling wave | Not yet checked |
+
+An earlier frame format made every mode look like a left-to-right sweep, so the modes need checking again. Frames are sent at most every 50 ms. An earlier typing stall after Ctrl+C is not yet confirmed fixed.
+
+```sh
+python3 probe.py --device "$device" --music-mode 1
+```
 
 ## Project files
 
 - [probe.py](probe.py) provides device discovery and the command line.
+- [music.py](music.py) builds the music mode frames.
 - [protocol.py](protocol.py) handles wired HID reports and lighting settings.
 - [PROTOCOL.md](PROTOCOL.md) records the Windows build analysis and hardware evidence.
 - [PLAN.md](PLAN.md) tracks remaining work, including side lighting, music effects, and remaining visual checks.
