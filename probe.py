@@ -94,8 +94,11 @@ def music_pulse(device, config):
     process = None
     try:
         update_lighting(device, config, None, None, 7)
+        sink = subprocess.run(
+            ["pactl", "get-default-sink"], check=True, capture_output=True, text=True
+        ).stdout.strip()
         process = subprocess.Popen(
-            ["parec", "--format=s16le", "--rate=8000", "--channels=1"],
+            ["parec", f"--device={sink}.monitor", "--format=s16le", "--rate=8000", "--channels=1"],
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         )
         while True:

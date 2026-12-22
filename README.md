@@ -70,13 +70,13 @@ The Windows label Self-define (4) also allows saving colors, but it did not disp
 
 ## Host audio lighting
 
-Run a red pulse on Esc using Linux audio capture. The `parec` command from PulseAudio is required. Press Ctrl+C to stop. The command turns the pulse off and restores the effect that was active when it started.
+Run a red pulse on Esc using Linux audio capture. The `parec` and `pactl` commands from PulseAudio are required. It listens to the default speaker output monitor. Press Ctrl+C to stop. The command turns the pulse off and restores the effect that was active when it started.
 
 ```sh
 python3 probe.py --device "$device" --music-pulse
 ```
 
-This mode uses live audio peak level. It has been tested with a generated tone. The other nine music submodes are not implemented.
+This mode uses live audio peak level. With Spotify playing, Esc lit red. Pausing playback turned Esc off, and resuming lit it again. Ctrl+C restored effect 15 and the full configuration readback showed the original settings. The other nine music submodes are not implemented.
 
 ## Project files
 

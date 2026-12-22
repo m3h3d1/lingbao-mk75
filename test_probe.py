@@ -113,6 +113,7 @@ class ProbeTests(unittest.TestCase):
         quiet[10] = 7
         with (
             patch.object(probe.subprocess, "Popen", Process),
+            patch.object(probe.subprocess, "run", return_value=type("Result", (), {"stdout": "sink0"})()),
             patch.object(probe, "update_lighting") as update,
             patch.object(probe, "read_config", return_value=quiet),
             patch.object(probe.fcntl, "ioctl") as ioctl,
