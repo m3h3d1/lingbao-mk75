@@ -90,7 +90,7 @@ The wired profile test saved effect 7, loaded effect 15 with brightness 3 and sp
 
 The wired reply to `06 86 00 00 01 00 80 01` contains 384 bytes after its header. A 378-byte read returned the same prefix. Earlier Linux code split the 384 bytes into three 128-byte planes. A write under effect 4 read back as green slot 0 under that interpretation, but Esc continued showing the same effect as its neighbors. In custom mode a different key appeared green. The corrected layout places green slot 0 at offset 126, so the earlier write at offset 128 actually addressed slot 2.
 
-The Windows matrix matches USB slot records at 0 (Esc), 9 (A), 12 (F1), 35 (Space), 81 (Enter), and 95 (Right Arrow). The tested device has 91 populated records through slot 95. Only Esc, A, and Space have been checked visually.
+The Windows matrix matches USB slot records at 0 (Esc), 9 (A), 12 (F1), 35 (Space), 81 (Enter), and 95 (Right Arrow). The tested device has 91 populated records through slot 95. In custom mode, the user confirmed distinct colors on Esc (0), A (9), F1 (12), and Space (35). A temporary purple at slot 12 lit F1. The original profile and full palette were restored and verified.
 
 ### Custom-color apply path
 

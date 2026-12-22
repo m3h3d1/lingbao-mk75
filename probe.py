@@ -22,7 +22,7 @@ EFFECT_NAMES = {
     16: "Unlabeled (tc_kb_led30)", 17: "Retinue scanning",
     18: "Unlabeled (tc_kb_led29)", 21: "Custom colors (verified on MK75)",
 }
-KEY_SLOTS = {"esc": 0, "a": 9, "space": 35}
+KEY_SLOTS = {"esc": 0, "a": 9, "f1": 12, "space": 35}
 
 WIRELESS_IDS = {
     "0005:00003554:0000FA07": "MK75 Bluetooth (3554:fa07)",
@@ -132,7 +132,7 @@ def main(argv=None):
     operation.add_argument("--read-key-map", action="store_true", help="show populated matrix slots and raw key entries")
     operation.add_argument("--read-colors", action="store_true", help="show saved RGB values by slot")
     operation.add_argument("--set-color", nargs=2, metavar=("KEY", "RRGGBB"),
-                           help="set a slot, Esc, A or Space in custom mode 21 or storage mode 4")
+                           help="set a slot, Esc, A, F1 or Space in custom mode 21 or storage mode 4")
     operation.add_argument("--set-brightness", type=int, choices=range(5), metavar="0–4")
     operation.add_argument("--set-speed", type=int, choices=range(5), metavar="0–4")
     operation.add_argument("--set-effect", type=int, choices=EFFECT_MODES)
@@ -167,7 +167,7 @@ def main(argv=None):
                 slot = int(slot_text)
             color = bytes.fromhex(color_text)
         except ValueError:
-            parser.error("--set-color requires Esc, A, Space or a decimal slot and six RGB hex digits")
+            parser.error("--set-color requires Esc, A, F1, Space or a decimal slot and six RGB hex digits")
         if not 0 <= slot < COLOR_SLOTS or len(color_text) != 6 or len(color) != 3:
             parser.error("--set-color requires slot 0–125 and six RGB hex digits")
 

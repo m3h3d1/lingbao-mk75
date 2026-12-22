@@ -89,7 +89,7 @@ class ProbeTests(unittest.TestCase):
                 with self.assertRaises(SystemExit):
                     probe.main(args + [key, "006000"])
             discover.assert_not_called()
-            for key, slot in (("eSc", 0), ("A", 9), ("space", 35), ("35", 35)):
+            for key, slot in (("eSc", 0), ("A", 9), ("f1", 12), ("space", 35), ("35", 35)):
                 self.assertEqual(probe.main(args + [key, "006000"]), 0)
                 self.assertEqual(save.call_args.args[1:], (slot, (0, 96, 0)))
 
