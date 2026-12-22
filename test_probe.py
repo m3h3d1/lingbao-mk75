@@ -273,7 +273,10 @@ class ProbeTests(unittest.TestCase):
             ):
                 self.assertEqual(probe.main(["--save-profile", str(path)]), 0)
                 saved = path.read_text()
-                self.assertEqual(json.loads(saved), {"version": 1, "effect": 15, "brightness": 2, "speed": 4})
+                side = {"mode": 0, "color": 0, "brightness": 0, "speed": 0}
+                self.assertEqual(
+                    json.loads(saved), {"version": 1, "effect": 15, "brightness": 2, "speed": 4, "side": side}
+                )
                 config[10] = 7
                 self.assertEqual(probe.main(["--save-profile", str(path)]), 1)
                 self.assertIn("File exists", output.getvalue())

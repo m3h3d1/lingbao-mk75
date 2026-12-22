@@ -27,7 +27,7 @@ class ProtocolTests(unittest.TestCase):
                 config[9:11] = bytes((int(effect == 18), effect))
                 offset = 0x3A + (effect - 1) * 2
                 config[offset:offset + 2] = b"\x04\x07"
-                expected = {"version": 1, "effect": effect}
+                expected = {"version": 1, "effect": effect, "side": dict.fromkeys(protocol.SIDE_FIELDS, 0)}
                 if effect not in (4, 7):
                     expected["brightness"] = 4
                     if effect != 1:
@@ -78,6 +78,25 @@ class ProtocolTests(unittest.TestCase):
                 device, protocol.SET_FEATURE, b"\x06\x04" + protocol.CONFIG_HEADER + expected + bytes(384)
             )
             self.assertEqual(config[10], 7)
+
+    def test_profile_saves_and_restores_side_lights(self):
+        config = bytearray(128)
+        config[10] = 7
+        config[0x12:0x16] = bytes((3, 2, 4, 1))
+        profile = protocol.lighting_profile(config)
+        self.assertEqual(profile["side"], {"mode": 3, "color": 2, "brightness": 4, "speed": 1})
+        changed = config.copy()
+        changed[0x12:0x16] = bytes(4)
+        with patch.object(protocol, "_write_config", side_effect=lambda _, updated: updated) as write:
+            self.assertEqual(protocol.apply_profile(object(), changed, profile)[0x12:0x16], bytes((3, 2, 4, 1)))
+            self.assertEqual(write.call_count, 1)
+            old = {"version": 1, "effect": 7}
+            self.assertEqual(protocol.apply_profile(object(), changed, old), changed)
+            self.assertEqual(write.call_count, 1)
+        with self.assertRaisesRegex(ValueError, "side lights"):
+            protocol.validate_profile({**profile, "side": {**profile["side"], "color": 7}})
+        config[0x13] = 7
+        self.assertNotIn("side", protocol.lighting_profile(config))
 
     def test_side_light_changes_only_the_requested_byte(self):
         config = bytearray(128)
@@ -145,6 +164,7 @@ class ProtocolTests(unittest.TestCase):
         expected = original.copy()
         expected[35] = expected[126] = expected[261] = 96
         profile = {"version": 1, "effect": 21, "colors": {"0": "006000", "9": "000060", "35": "600000"}}
+        profile["side"] = dict.fromkeys(protocol.SIDE_FIELDS, 0)
         with (
             patch.object(protocol, "read_key_map", return_value={0: b"", 9: b"", 35: b""}),
             patch.object(protocol, "_read_color_table", side_effect=[original, expected, expected, expected]),

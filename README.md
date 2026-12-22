@@ -53,6 +53,8 @@ These and the [side light](#side-lights) commands are all that work without the 
 
 ## Side lights
 
+Saved profiles include the side lights, so `--load-profile` restores them too. Older profile files still load and leave the side lights unchanged.
+
 ```sh
 python3 probe.py --device "$device" --set-side-mode 3
 python3 probe.py --device "$device" --set-side-color blue

@@ -103,7 +103,7 @@ def _active_effect(config):
 
 
 def validate_profile(profile):
-    if not isinstance(profile, dict) or any(type(v) is not int for k, v in profile.items() if k != "colors"):
+    if not isinstance(profile, dict) or any(type(v) is not int for k, v in profile.items() if k not in ("colors", "side")):
         raise ValueError("Expected a JSON object with integer settings")
     if profile.get("version") != 1:
         raise ValueError("Expected lighting profile version 1")
@@ -125,6 +125,14 @@ def validate_profile(profile):
                 raise ValueError(f"Invalid color slot {slot}")
             if not isinstance(color, str) or not re.fullmatch(r"[0-9a-fA-F]{6}", color):
                 raise ValueError(f"Invalid RGB color for slot {slot}")
+    if "side" in profile:
+        fields.add("side")
+        side = profile["side"]
+        if not isinstance(side, dict) or side.keys() != SIDE_FIELDS.keys() or any(
+            type(value) is not int or not 0 <= value <= (len(SIDE_COLORS) - 1 if name == "color" else SIDE_FIELDS[name][1])
+            for name, value in side.items()
+        ):
+            raise ValueError("Profile side lights need mode, brightness and speed 0-4 and color 0-6")
     if profile.keys() != fields:
         raise ValueError(f"Effect {effect} requires exactly these fields: {', '.join(sorted(fields))}")
     for name in ("brightness", "speed"):
@@ -143,12 +151,20 @@ def lighting_profile(config, device=None):
     if effect == CUSTOM_EFFECT:
         colors = read_colors(device)
         profile["colors"] = {str(i): bytes(colors[i]).hex() for i in read_key_map(device) if i < COLOR_SLOTS}
+    side = {name: config[offset] for name, (offset, _) in SIDE_FIELDS.items()}
+    if _side_values_known(config) and side["color"] < len(SIDE_COLORS):
+        profile["side"] = side
     validate_profile(profile)
     return profile
 
 
 def apply_profile(device, config, profile):
     validate_profile(profile)
+    config = _apply_effect(device, config, profile)
+    return update_side_light(device, config, **profile["side"]) if "side" in profile else config
+
+
+def _apply_effect(device, config, profile):
     effect = profile["effect"]
     if effect != CUSTOM_EFFECT:
         return update_lighting(device, config, profile.get("brightness"), profile.get("speed"), effect)
