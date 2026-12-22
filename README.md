@@ -54,7 +54,7 @@ python3 probe.py --device "$device" --read-config
 
 ## Per-key lighting
 
-Select custom mode 21 to display the saved palette. Save a backup in this mode before editing colors. Use `Esc`, `A`, `F1`, or `Space` (case-insensitive), or a populated numeric slot from `--read-key-map`. A color of `000000` turns that key off.
+Select custom mode 21 to display the saved palette. Save a backup in this mode before editing colors. Confirmed names include `Esc`, `A`, `W`, `S`, `D`, `F1`, `Enter`, `Space`, and `up`, `down`, `left`, `right` for arrow keys. Names ignore case. Numeric populated slots from `--read-key-map` also work. A color of `000000` turns that key off.
 
 ```sh
 python3 probe.py --device "$device" --set-effect 21
@@ -62,6 +62,7 @@ python3 probe.py --device "$device" --save-profile colors.json
 python3 probe.py --device "$device" --set-color Esc 006000
 python3 probe.py --device "$device" --set-color A 000060
 python3 probe.py --device "$device" --set-color F1 600060
+python3 probe.py --device "$device" --set-color Enter 0000ff
 python3 probe.py --device "$device" --set-color 35 600000
 ```
 
