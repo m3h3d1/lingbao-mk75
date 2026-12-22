@@ -41,23 +41,23 @@ class ProbeTests(unittest.TestCase):
             probe.select_device([(a, "one")], b)
         self.assertEqual(probe.select_device([(a, "one"), (b, "two")], b), b)
 
-    def test_discovery_lists_cable_and_bluetooth_only(self):
+    def test_discovery_lists_settings_interfaces_only(self):
         with tempfile.TemporaryDirectory() as directory:
             entries = []
             for index, hid_id in enumerate([
                 "0003:0000258A:0000010C", "0003:0000258A:0000010C",
-                "0005:00003554:0000FA07", "0003:00003554:0000FA09",
+                "0005:00003554:0000FA07", "0003:00003554:0000FA09", "0003:00003554:0000FA09",
             ]):
                 entry = Path(directory) / f"hidraw{index}"
                 (entry / "device").mkdir(parents=True)
                 (entry / "device" / "uevent").write_text(f"HID_ID={hid_id}\nHID_NAME=Keyboard\n")
-                (entry / "bInterfaceNumber").write_text("00" if index == 0 else "01")
+                (entry / "bInterfaceNumber").write_text("00" if index in (0, 4) else "01")
                 entries.append(entry)
             with patch.object(Path, "glob", return_value=entries), contextlib.redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(probe.discover_devices(), [
                     (Path("/dev/hidraw1"), "Keyboard"), (Path("/dev/hidraw2"), probe.BLUETOOTH_NAME),
+                    (Path("/dev/hidraw3"), probe.RECEIVER_NAME),
                 ])
-            self.assertIn("receiver", output.getvalue())
 
     def test_stale_device_fails_even_for_discovery(self):
         with (
@@ -209,22 +209,30 @@ class ProbeTests(unittest.TestCase):
             self.assertEqual(update.call_args.kwargs, {"mode": None, "color": 2, "brightness": None, "speed": None})
             self.assertIn("Side lights:", output.getvalue())
 
-    def test_bluetooth_allows_main_lighting_only(self):
-        with tempfile.TemporaryDirectory() as directory:
-            node = Path(directory) / "hidraw1"
-            node.touch()
-            config = bytearray(128)
-            with (
-                patch.object(probe, "discover_devices", return_value=[(node, probe.BLUETOOTH_NAME)]),
-                patch.object(probe.wireless, "read_config", return_value=config),
-                patch.object(probe, "update_lighting", return_value=config) as update,
-                contextlib.redirect_stdout(io.StringIO()) as output,
-            ):
-                self.assertEqual(probe.main(["--device", str(node), "--music-mode", "1"]), 1)
-                self.assertIn("Connect the USB cable", output.getvalue())
-                update.assert_not_called()
-                self.assertEqual(probe.main(["--device", str(node), "--set-brightness", "3"]), 0)
-            self.assertEqual(update.call_args.args[1:], (config, 3, None, None, probe.wireless.write_config))
+    def test_wireless_allows_main_lighting_only(self):
+        for name in probe.WIRELESS_NAMES:
+            with self.subTest(name), tempfile.TemporaryDirectory() as directory:
+                node = Path(directory) / "hidraw1"
+                node.touch()
+                config = bytearray(128)
+                with (
+                    patch.object(probe, "discover_devices", return_value=[(node, name)]),
+                    patch.object(probe.wireless, "read_config", return_value=config),
+                    patch.object(probe, "update_lighting", return_value=config) as update,
+                    contextlib.redirect_stdout(io.StringIO()) as output,
+                ):
+                    self.assertEqual(probe.main(["--device", str(node), "--music-mode", "1"]), 1)
+                    self.assertIn("Connect the USB cable", output.getvalue())
+                    update.assert_not_called()
+                    self.assertEqual(probe.main(["--device", str(node), "--set-brightness", "3"]), 0)
+                self.assertEqual(update.call_args.args[1:], (config, 3, None, None, probe.wireless.write_config))
+                if name == probe.RECEIVER_NAME:
+                    with (
+                        patch.object(probe, "discover_devices", return_value=[(node, name)]),
+                        contextlib.redirect_stdout(io.StringIO()) as output,
+                    ):
+                        self.assertEqual(probe.main(["--device", str(node), "--set-effect", "21"]), 1)
+                    self.assertIn("through the receiver", output.getvalue())
 
     def test_invalid_profile_is_rejected_before_device_discovery(self):
         with tempfile.TemporaryDirectory() as directory:

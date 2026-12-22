@@ -1,4 +1,4 @@
-"""Read and write the MK75 settings block over Bluetooth (HID report 0x13)."""
+"""Read and write the MK75 settings block over Bluetooth or the 2.4 GHz receiver (HID report 0x13)."""
 
 import os
 import select
@@ -45,7 +45,7 @@ def _read_once(fd):
             block = b"".join(parts.get(i, b"") for i in range(total))
             if len(block) == CONFIG_SIZE and block[-2:] == b"\x5a\xa5":
                 return block
-    raise ValueError("No complete reply over Bluetooth; press a key on the keyboard and retry")
+    raise ValueError("No complete wireless reply; press a key on the keyboard and retry")
 
 
 def read_config(device):
@@ -56,7 +56,7 @@ def read_config(device):
         if current == previous:
             return current
         previous = current
-    raise ValueError("Bluetooth reads do not agree")
+    raise ValueError("Wireless reads do not agree")
 
 
 def write_config(device, updated):

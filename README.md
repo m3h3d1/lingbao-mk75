@@ -1,6 +1,6 @@
 # LINGBAO MK75 Linux lighting utility
 
-Configure the MK75 over USB or Bluetooth using Python 3 and the Linux HID device. The utility uses the Python standard library.
+Configure the MK75 over USB, Bluetooth or the 2.4 GHz receiver using Python 3 and the Linux HID device. The utility uses the Python standard library.
 
 ## Usage
 
@@ -11,7 +11,7 @@ python3 probe.py --list-effects
 python3 probe.py
 ```
 
-Several keyboards share USB ID `258a:010c`. Confirm which path appears when you plug in the MK75. Run discovery again after reconnecting. A possible receiver match is informational only. See [Bluetooth](#bluetooth) for what works without the cable.
+Several keyboards share USB ID `258a:010c`. Confirm which path appears when you plug in the MK75. Run discovery again after reconnecting. Other models share the receiver ID too. See [Without the cable](#without-the-cable) for what works over Bluetooth and the receiver.
 
 Use your current path below. All writes and any read with multiple candidates need an explicit path. If access is denied, grant your account temporary access to that node with `sudo setfacl -m "u:${USER}:rw" "$device"` after setting `device`. Recheck access after reconnecting.
 
@@ -38,9 +38,9 @@ python3 probe.py --device "$device" --set-speed 2
 
 These controls passed settings readback. Visible effects can differ from driver labels. Each operation locks the device through verification. If a write cannot be verified, read the current state before retrying.
 
-## Bluetooth
+## Without the cable
 
-With the cable unplugged, `python3 probe.py` lists the Bluetooth node. Give your account access to it as above, then:
+With the cable unplugged, `python3 probe.py` lists the Bluetooth or 2.4 GHz receiver node. Give your account access to it as above, then:
 
 ```sh
 python3 probe.py --device "$device" --read-config
@@ -49,7 +49,7 @@ python3 probe.py --device "$device" --set-brightness 3
 python3 probe.py --device "$device" --set-speed 2
 ```
 
-Only these four work over Bluetooth. Each takes several seconds because replies often get lost. If there is no reply, press a key on the keyboard to wake it and retry. The 2.4 GHz receiver is not supported.
+Only these four work without the cable. Bluetooth can take several seconds because replies often get lost. If there is no reply, press a key on the keyboard to wake it and retry. Custom colors (effect 21) cannot be selected through the receiver.
 
 ## Side lights
 

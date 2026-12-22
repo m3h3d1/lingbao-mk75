@@ -15,7 +15,7 @@ from pathlib import Path
 import wireless
 from music import MODES, NAMES, RATE, TICK, frame
 from protocol import (
-    BRIGHTNESS_EFFECTS, COLOR_SLOTS, EFFECT_MODES, SIDE_COLORS, SIDE_MODES, SPEED_EFFECTS, apply_profile,
+    BRIGHTNESS_EFFECTS, COLOR_SLOTS, CUSTOM_EFFECT, EFFECT_MODES, SIDE_COLORS, SIDE_MODES, SPEED_EFFECTS, apply_profile,
     describe_lighting, describe_side_light, lighting_profile, read_colors, read_config, read_key_map, set_color,
     update_lighting, update_side_light, validate_profile,
 )
@@ -49,6 +49,8 @@ KEY_SLOTS = {
 BLUETOOTH_ID = "0005:00003554:0000FA07"
 BLUETOOTH_NAME = "MK75 Bluetooth (3554:fa07)"
 RECEIVER_ID = "0003:00003554:0000FA09"
+RECEIVER_NAME = "MK75 2.4 GHz receiver (3554:fa09)"
+WIRELESS_NAMES = (BLUETOOTH_NAME, RECEIVER_NAME)
 
 
 def discover_devices():
@@ -63,17 +65,15 @@ def discover_devices():
             if hid_id == BLUETOOTH_ID:
                 matches.append((Path("/dev") / entry.name, BLUETOOTH_NAME))
                 continue
-            if hid_id == RECEIVER_ID:
-                print(f"Possible MK75 receiver (3554:fa09) on /dev/{entry.name}. Connect USB for settings.")
-                continue
-            if hid_id != "0003:0000258A:0000010C":
+            if hid_id not in ("0003:0000258A:0000010C", RECEIVER_ID):
                 continue
             interface = device.resolve().parent
             if (interface / "bInterfaceNumber").read_text().strip() != "01":
                 continue
         except FileNotFoundError:
             continue
-        matches.append((Path("/dev") / entry.name, properties.get("HID_NAME", "MK75 candidate")))
+        name = RECEIVER_NAME if hid_id == RECEIVER_ID else properties.get("HID_NAME", "MK75 candidate")
+        matches.append((Path("/dev") / entry.name, name))
     return matches
 
 
@@ -84,7 +84,7 @@ def select_device(matches, selected):
                 return node
         raise ValueError(f"{selected}: device is not currently discovered; rerun discovery after reconnecting")
     if not matches:
-        raise ValueError("No matching HID interface found; check the USB or Bluetooth connection and rerun discovery")
+        raise ValueError("No matching HID interface found; check the cable, Bluetooth or receiver and rerun discovery")
     if len(matches) > 1:
         paths = ", ".join(str(node) for node, _name in matches)
         raise ValueError(f"Multiple matching devices found ({paths}); select one with --device")
@@ -252,7 +252,7 @@ def main(argv=None):
         print(f"Device selection failed: {error}")
         return 1
     for path, name in matches:
-        print(name if name == BLUETOOTH_NAME else f"{name} (258a:010c), USB interface 01")
+        print(name if name in WIRELESS_NAMES else f"{name} (258a:010c), USB interface 01")
         print(f"Device node: {path}")
         if not path.exists():
             print("The device node is absent in this environment.")
@@ -264,12 +264,16 @@ def main(argv=None):
     if discovery_only:
         return 0
 
-    bluetooth = (node, BLUETOOTH_NAME) in matches
-    if bluetooth and not (args.read_config or any(
+    receiver = (node, RECEIVER_NAME) in matches
+    cableless = receiver or (node, BLUETOOTH_NAME) in matches
+    if cableless and not (args.read_config or any(
         value is not None for value in (args.set_effect, args.set_brightness, args.set_speed)
     )):
-        print("Over Bluetooth only --read-config, --set-effect, --set-brightness and --set-speed work. "
+        print("Without the cable only --read-config, --set-effect, --set-brightness and --set-speed work. "
               "Connect the USB cable for this.")
+        return 1
+    if receiver and args.set_effect == CUSTOM_EFFECT:
+        print("Custom colors cannot be selected through the receiver. Connect the USB cable for this.")
         return 1
 
     operation_name = "open"
@@ -302,7 +306,7 @@ def main(argv=None):
                 print(f"Saved lighting profile to {args.save_profile}")
                 return 0
             operation_name = "configuration read"
-            config = wireless.read_config(device) if bluetooth else read_config(device)
+            config = wireless.read_config(device) if cableless else read_config(device)
             if args.music_pulse:
                 operation_name = "music audio"
                 music_pulse(device, config)
@@ -321,7 +325,7 @@ def main(argv=None):
                 operation_name = "lighting update"
                 config = update_lighting(
                     device, config, args.set_brightness, args.set_speed, args.set_effect,
-                    wireless.write_config if bluetooth else None,
+                    wireless.write_config if cableless else None,
                 )
     except (OSError, ValueError) as error:
         print(f"{node}: {operation_name} failed: {error}")
