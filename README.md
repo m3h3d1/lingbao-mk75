@@ -95,6 +95,20 @@ python3 probe.py --set-debounce 3
 
 `--set-debounce` runs from 1 to 5. Lower levels react faster but can cause double presses. Raise it if keys repeat.
 
+## Key remapping
+
+Take a [full backup](#full-backup) first, and use the cable.
+
+```sh
+python3 probe.py --remap "caps lock" esc
+python3 probe.py --remap "caps lock" off
+python3 probe.py --remap "caps lock" default
+```
+
+The first name is the key on the keyboard, the second is what it should do: act as another key, `off`, or `default` for its original action. The change is stored in the keyboard. Fn cannot be remapped, and Fn shortcuts stay as they are.
+
+While a key is `off`, its color cannot be set, and a custom color profile saved before that will not load. Use `default` on the key first.
+
 ## Full backup
 
 ```sh

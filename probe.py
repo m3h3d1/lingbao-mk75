@@ -18,7 +18,7 @@ from music import MODES, NAMES, RATE, TICK, frame
 from protocol import (
     BRIGHTNESS_EFFECTS, COLOR_SLOTS, CUSTOM_EFFECT, EFFECT_COLORS, EFFECT_MODES, SIDE_COLORS, SIDE_MODES,
     SLEEP_SECONDS, SPEED_EFFECTS, apply_profile, backup, describe_device, describe_lighting, describe_side_light,
-    lighting_profile, read_colors, read_config, read_key_map, restore_backup, set_color, update_device,
+    lighting_profile, read_colors, read_config, read_key_map, remap_key, restore_backup, set_color, update_device,
     update_lighting, update_side_light, validate_backup, validate_profile,
 )
 
@@ -47,6 +47,19 @@ KEY_SLOTS = {
     "-": 67, "=": 73, "[": 68, "]": 74, "\\": 80,
     ";": 63, ",": 52, ".": 58, "/": 64, "`": 1, "'": 69,
     "win": 11, "fn": 59, "delete": 91, "end": 92, "page up": 93, "page down": 94,
+}
+USAGES = {
+    **dict(zip("abcdefghijklmnopqrstuvwxyz1234567890", range(0x04, 0x28))),
+    "enter": 0x28, "esc": 0x29, "backspace": 0x2A, "tab": 0x2B, "space": 0x2C, "-": 0x2D, "=": 0x2E,
+    "[": 0x2F, "]": 0x30, "\\": 0x31, ";": 0x33, "'": 0x34, "`": 0x35, ",": 0x36, ".": 0x37, "/": 0x38,
+    "caps lock": 0x39, **{f"f{number}": 0x39 + number for number in range(1, 13)},
+    "page up": 0x4B, "delete": 0x4C, "end": 0x4D, "page down": 0x4E,
+    "right": 0x4F, "left": 0x50, "down": 0x51, "up": 0x52,
+}
+MODIFIERS = ("left ctrl", "left shift", "left alt", "win", "right ctrl", "right shift", "right alt")
+KEY_CODES = {
+    **{key: bytes((0, 0, 0, usage)) for key, usage in USAGES.items()},
+    **{key: bytes((0, 1 << bit, 0, 0)) for bit, key in enumerate(MODIFIERS)},
 }
 
 BLUETOOTH_ID = "0005:00003554:0000FA07"
@@ -192,6 +205,8 @@ def main(argv=None):
     operation.add_argument("--read-colors", action="store_true", help="show saved RGB values by slot")
     operation.add_argument("--set-color", nargs=2, metavar=("KEY", "RRGGBB"),
                            help="set a named key or numeric slot in custom mode 21 or storage mode 4")
+    operation.add_argument("--remap", nargs=2, metavar=("KEY", "ACTION"),
+                           help="make KEY act as another key, or use off or default")
     operation.add_argument("--set-brightness", type=int, choices=range(5), metavar="0–4")
     operation.add_argument("--set-speed", type=int, choices=range(5), metavar="0–4")
     operation.add_argument("--set-effect", type=int, choices=EFFECT_MODES)
@@ -243,7 +258,7 @@ def main(argv=None):
     device_write = args.set_sleep is not None or args.set_debounce is not None
     effect_color = None if args.set_effect_color is None else EFFECT_COLORS.index(args.set_effect_color)
     writes = side_write or device_write or effect_color is not None or args.music_pulse or args.music_mode or any(value is not None for value in (
-        args.set_color, args.set_brightness, args.set_speed, args.set_effect, args.load_profile, args.restore,
+        args.set_color, args.set_brightness, args.set_speed, args.set_effect, args.load_profile, args.restore, args.remap,
     ))
     if not args.music_mode and (args.music_color or args.music_brightness or args.music_gentle):
         parser.error("--music-color, --music-brightness and --music-gentle require --music-mode")
@@ -266,6 +281,12 @@ def main(argv=None):
             parser.error("--set-color requires a supported key name or numeric slot and six RGB hex digits")
         if not 0 <= slot < COLOR_SLOTS or len(color_text) != 6 or len(color) != 3:
             parser.error("--set-color requires slot 0–125 and six RGB hex digits")
+
+    if args.remap:
+        key, action = (text.lower() for text in args.remap)
+        code = bytes(4) if action == "off" else KEY_CODES.get(key if action == "default" else action)
+        if key not in KEY_CODES or code is None:
+            parser.error("--remap requires a key name other than fn, then a key name, off or default")
 
     discovery_only = not (args.read_config or args.read_key_map or args.read_colors or writes or args.save_profile or args.backup)
     try:
@@ -320,6 +341,11 @@ def main(argv=None):
                 operation_name = "color-table update"
                 set_color(device, slot, tuple(color))
                 print(f"Saved color in slot {slot}: #{color.hex()}")
+                return 0
+            if args.remap:
+                operation_name = "key remap"
+                remap_key(device, KEY_SLOTS[key], code)
+                print(f"{key}: {action}")
                 return 0
             if args.save_profile or args.backup:
                 operation_name = "backup" if args.backup else "profile save"

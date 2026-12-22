@@ -53,6 +53,14 @@ def write_key_layer(device, layer, data):
     _write_verified(device, report, lambda d: read_key_layer(d, layer), data, f"Key layer {layer}", "--read-key-map")
 
 
+def remap_key(device, slot, code):
+    layer = read_key_layer(device, 0)
+    updated = bytearray(layer)
+    updated[slot * 4:slot * 4 + 4] = code
+    if updated != layer:
+        write_key_layer(device, 0, updated)
+
+
 def read_key_map(device):
     layer = read_key_layer(device, 0)
     entries = {}

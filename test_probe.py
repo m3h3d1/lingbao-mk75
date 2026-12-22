@@ -290,6 +290,31 @@ class ProbeTests(unittest.TestCase):
                     self.assertEqual(probe.main([*base, "--set-debounce", "5"]), 0)
                     self.assertEqual(device.call_args.args[1:], (config, None, 5, write))
 
+    def test_remap_names_and_protected_keys(self):
+        self.assertEqual(probe.KEY_CODES.keys(), probe.KEY_SLOTS.keys() - {"fn"})
+        self.assertEqual(len(set(probe.KEY_CODES.values())), len(probe.KEY_CODES))
+        for key, code in (("a", "00000004"), ("z", "0000001d"), ("1", "0000001e"), ("0", "00000027"),
+                          ("f12", "00000045"), ("win", "00080000"), ("right ctrl", "00100000"), ("right alt", "00400000")):
+            self.assertEqual(probe.KEY_CODES[key].hex(), code)
+        with tempfile.TemporaryDirectory() as directory:
+            node = Path(directory) / "hidraw1"
+            node.touch()
+            with (
+                patch.object(probe, "discover_devices", return_value=[(node, "MK75")]) as discover,
+                patch.object(probe, "remap_key") as remap,
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()),
+            ):
+                for action, code in (("ESC", "00000029"), ("off", "00000000"), ("default", "00000039")):
+                    self.assertEqual(probe.main(["--remap", "Caps Lock", action]), 0)
+                    self.assertEqual(remap.call_args.args[1:], (3, bytes.fromhex(code)))
+                remap.reset_mock()
+                for key, action in (("fn", "a"), ("fn", "default"), ("a", "fn"), ("nope", "off"), ("a", "nope")):
+                    with self.assertRaises(SystemExit):
+                        probe.main(["--remap", key, action])
+                discover.return_value = [(node, probe.RECEIVER_NAME)]
+                self.assertEqual(probe.main(["--remap", "a", "b"]), 1)
+                remap.assert_not_called()
+
     def test_backup_and_restore_commands(self):
         with tempfile.TemporaryDirectory() as directory:
             node, path = Path(directory) / "hidraw1", Path(directory) / "backup.json"

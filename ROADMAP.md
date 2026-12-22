@@ -18,7 +18,7 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 
 | Feature | What it does | What is known |
 | --- | --- | --- |
-| Key remapping | Changes, swaps or disables keys, including the Fn layer | We can read the key map (`0x83`). Writing whole layers back works. Changing a key has not been tried |
+| More remapping | Media keys, shortcuts such as Ctrl+C, mouse actions and the Fn layer | Normal keys work with `--remap`. Codes for media keys and shortcuts are visible in the Fn layer |
 | Macros | Stores key sequences on the keyboard | Write `0x05` [1]. An MK75 developer first held this back as unverified [1], but now lists it as supported [5] |
 
 ### 3. Optional
@@ -43,7 +43,7 @@ Compared in December 2026 with AULA F75 projects on GitHub and the text inside t
 
 ## Suggested order
 
-1. Key remapping
+1. More remapping
 2. Macros
 
 ## Safety rules

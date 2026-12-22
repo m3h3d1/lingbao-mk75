@@ -99,6 +99,17 @@ class ProtocolTests(unittest.TestCase):
         config[0x13] = 7
         self.assertNotIn("side", protocol.lighting_profile(config))
 
+    def test_remap_changes_one_key_on_the_normal_layer(self):
+        layer = bytearray(range(254)) * 2 + b"\0\0\x5a\xa5"
+        with (
+            patch.object(protocol, "read_key_layer", return_value=layer),
+            patch.object(protocol, "write_key_layer") as write,
+        ):
+            protocol.remap_key(None, 3, layer[12:16])
+            write.assert_not_called()
+            protocol.remap_key(None, 3, b"\0\0\0\x29")
+        write.assert_called_once_with(None, 0, layer[:12] + b"\0\0\0\x29" + layer[16:])
+
     def test_backup_restores_only_what_changed(self):
         config = bytearray(128)
         config[10], config[-2:] = 12, b"\x5a\xa5"

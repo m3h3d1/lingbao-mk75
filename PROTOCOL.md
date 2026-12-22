@@ -106,6 +106,10 @@ Byte 2 of the `0x83` request selects the layer. The driver loops over layers 0�
 
 Command `0x03` writes one layer with the same header as the read: `06 03 LL 00 01 00 00 02`, then 512 bytes. The driver does this at `0x4991b0` and `0x49be19`, waiting 50 ms between layers. All four layers were written back unchanged and matched on readback.
 
+### Key codes
+
+Each layer has one four-byte code per slot: `00 00 00 usage` for a normal key, `00 bits 00 00` for a modifier (left Ctrl, Shift, Alt, Win are bits 0–3, the right-hand ones 4–7), and `00 00 00 00` for a disabled key (`0x49a881`). `0d 00 00 00` is Fn. All 80 remappable keys on the tested keyboard matched the standard USB usage codes. Changing Caps Lock to Esc, off and back changed only slot 3 of layer 0.
+
 ### Custom-color apply path
 
 The Windows UI marks a group dirty when selecting custom mode at `0x430604` (update mask `0x12`). Changing a color at `0x4308dc` sets the group bit and queues `0x10` at `0x43091b`. Apply at `0x4312f3` uses `0x52` for the custom entry. At `0x49bfda` the device writer tests `0x20` or `0x10` with a matching custom index, then checks the dirty group. It sends colors before configuration when both change.
