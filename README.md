@@ -98,6 +98,8 @@ python3 probe.py --device "$device" --set-color Enter 0000ff
 python3 probe.py --device "$device" --set-color 35 600000
 ```
 
+Every key has a name, including `delete`, `fn`, `win`, `end`, `page up`, `page down` and `'`. Quote names with spaces or symbols, such as `"page up"`.
+
 Visual checks confirmed Esc, A, F1, Enter, Space, WASD, and the arrow keys. Other colors stay unchanged. Restore the palette with `python3 probe.py --device "$device" --load-profile colors.json`, then reselect the original effect.
 
 The Windows label Self-define (4) also allows saving colors, but it did not display individual colors in testing. Older versions decoded green and blue at incorrect offsets. Read the current colors again before editing.

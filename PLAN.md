@@ -3,7 +3,7 @@
 ## Current status
 
 - **Completed on wired USB** — effect catalog, safer device selection, serialized reads and writes, profile backup and restore, and custom mode 21. Esc, A, and Space were confirmed visually with normal typing. The CLI restored both the 128-byte settings block and the 384-byte color table. See the [verified sequence](PROTOCOL.md#effect-21-catalog-entry) and [usage](README.md).
-- **Remaining on wired USB** — visual checks of the ported music modes (see [README](README.md#host-audio-lighting)), the typing stall when a mode stops, and further visual checks. All 74 CLI key names match the Windows profile, with Esc, A, F1, Enter, Space, WASD and all four arrow keys visually confirmed. Custom color persistence across reconnect passed. Hardware side shortcuts work. Side-light commands are added and await a visual check.
+- **Remaining on wired USB** — visual checks of the ported music modes (see [README](README.md#host-audio-lighting)), the typing stall when a mode stops, and further visual checks. All 81 CLI key names match the Windows profile, with Esc, A, F1, Enter, Space, WASD and all four arrow keys visually confirmed. Custom color persistence across reconnect passed. Hardware side shortcuts work. Side-light commands are added and await a visual check.
 - **Wireless** — over Bluetooth and the 2.4 GHz receiver, reading settings and setting main lighting work. Other features need the cable.
 
 ## Implementation queue

@@ -96,7 +96,9 @@ class ProbeTests(unittest.TestCase):
                               ("W", 14), ("s", 15), ("D", 21), ("up", 88),
                               ("left", 83), ("down", 89), ("right", 95),
                               ("q", 8), ("9", 55), ("tab", 2), ("left shift", 4),
-                              ("-", 67), ("\\", 80), ("35", 35)):
+                              ("-", 67), ("\\", 80), ("35", 35),
+                              ("'", 69), ("Win", 11), ("Fn", 59), ("Delete", 91), ("End", 92),
+                              ("Page Up", 93), ("Page Down", 94)):
                 self.assertEqual(probe.main(args + [key, "006000"]), 0)
                 self.assertEqual(save.call_args.args[1:], (slot, (0, 96, 0)))
 

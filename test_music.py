@@ -26,7 +26,7 @@ class MusicTests(unittest.TestCase):
         self.assertNotIn(None, [key for bar in pearl.bars for segment in bar for key in segment])
         self.assertEqual(len(dance.bars), 10)
         self.assertNotIn(None, [key for ring in music.MODES[2](KEY_SLOTS).wave_keys for key in ring])
-        self.assertEqual(sorted(music.RECTS), sorted({*KEY_SLOTS.values(), *music.EXTRA_SLOTS.values()}))
+        self.assertEqual(sorted(music.RECTS), sorted(KEY_SLOTS.values()))
         self.assertEqual([len(row) for row in music.rows()], [13, 15, 15, 14, 14, 10])
 
     def test_tone_peaks_in_its_band_and_silence_is_zero(self):

@@ -43,8 +43,7 @@ right,pgdn down,pgup up,left end,enter,rshift,rctrl del,|,back,],',?,fn""".split
 ALIASES = {"~": "`", "|": "\\", "<": ",", ">": ".", "?": "/", "back": "backspace",
            "caps": "caps lock", "shift": "left shift", "ctrl": "left ctrl",
            "alt": "left alt", "ralt": "right alt", "rctrl": "right ctrl",
-           "rshift": "right shift"}
-EXTRA_SLOTS = {"win": 11, "fn": 59, "'": 69, "del": 91, "end": 92, "pgup": 93, "pgdn": 94}
+           "rshift": "right shift", "del": "delete", "pgup": "page up", "pgdn": "page down"}
 WAVE = ((200, 0, 0), (0, 0, 255), (0, 255, 0))
 # Dev/kb/MK75/ET/flower.txt: rings from the centre of the keyboard outwards.
 RINGS = """u
@@ -163,7 +162,7 @@ class Mode:
         self.ticks = 0
 
     def slot(self, name):
-        return EXTRA_SLOTS.get(name, self.key_slots.get(ALIASES.get(name, name)))
+        return self.key_slots.get(ALIASES.get(name, name))
 
     def color(self, slot):
         return self.colors.get(slot, BLACK)
