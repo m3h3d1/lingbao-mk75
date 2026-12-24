@@ -70,7 +70,7 @@ class ProbeTests(unittest.TestCase):
 
     def test_selection_rejects_no_multiple_and_stale_devices(self):
         a, b = Path("/dev/hidraw1"), Path("/dev/hidraw2")
-        with self.assertRaisesRegex(ValueError, "No matching"):
+        with self.assertRaisesRegex(ValueError, "No MK75 found"):
             device.select_device([], None)
         with self.assertRaisesRegex(ValueError, "Multiple matching"):
             device.select_device([(a, "one"), (b, "two")], None)

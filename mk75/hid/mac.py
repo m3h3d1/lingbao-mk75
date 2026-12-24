@@ -1,23 +1,30 @@
-"""Reach the keyboard through macOS's IOKit. Only the cable is supported.
+"""Reach the keyboard through macOS's IOKit, over the cable or the 2.4 GHz receiver.
 
 The keyboard is opened shared, so macOS keeps receiving its keys.
 """
 
+import collections
 import contextlib
 import ctypes
 import functools
-from ctypes import POINTER, byref, c_bool, c_char_p, c_int, c_int32, c_int64, c_long, c_uint32, c_void_p
+import time
+from ctypes import (
+    CFUNCTYPE, POINTER, byref, c_bool, c_char_p, c_double, c_int, c_int32, c_int64, c_long, c_uint32, c_void_p,
+)
 from pathlib import Path
 
 from .. import native
-from ..device import CONFIRMED
+from ..device import CONFIRMED, RECEIVER_NAME
 from .lock import lock
 
-CABLE_ID = 0x258A, 0x010C
+CABLE_ID, RECEIVER_ID = (0x258A, 0x010C), (0x3554, 0xFA09)
 SETTINGS_REPORT = 519  # only the settings interface has a feature report this large
+RECEIVER_PAGE = 0xFF02  # the receiver's settings interface; the other one carries the keys
 UTF8, INT64 = 0x08000100, 4
-SHARED, FEATURE = 0, 2
+SHARED = 0
+OUTPUT, FEATURE = 1, 2
 NOT_PERMITTED = 0xE00002E2
+Receiver = CFUNCTYPE(None, c_void_p, c_int32, c_void_p, c_int, c_uint32, c_void_p, c_long)
 FUNCTIONS = {
     "CoreFoundation": {
         "CFStringCreateWithCString": (c_void_p, c_void_p, c_char_p, c_uint32),
@@ -26,6 +33,8 @@ FUNCTIONS = {
         "CFSetGetCount": (c_long, c_void_p),
         "CFSetGetValues": (None, c_void_p, POINTER(c_void_p)),
         "CFRelease": (None, c_void_p),
+        "CFRunLoopGetCurrent": (c_void_p,),
+        "CFRunLoopRunInMode": (c_int32, c_void_p, c_double, c_bool),
     },
     "IOKit": {
         "IOHIDManagerCreate": (c_void_p, c_void_p, c_uint32),
@@ -36,6 +45,9 @@ FUNCTIONS = {
         "IOHIDDeviceClose": (c_int32, c_void_p, c_uint32),
         "IOHIDDeviceSetReport": (c_int32, c_void_p, c_int, c_long, c_char_p, c_long),
         "IOHIDDeviceGetReport": (c_int32, c_void_p, c_int, c_long, c_char_p, POINTER(c_long)),
+        "IOHIDDeviceRegisterInputReportCallback": (None, c_void_p, c_char_p, c_long, Receiver, c_void_p),
+        "IOHIDDeviceScheduleWithRunLoop": (None, c_void_p, c_void_p, c_void_p),
+        "IOHIDDeviceUnscheduleFromRunLoop": (None, c_void_p, c_void_p, c_void_p),
     },
 }
 
@@ -43,6 +55,10 @@ FUNCTIONS = {
 @functools.lru_cache
 def framework(name):
     return native.framework(name, FUNCTIONS[name])
+
+
+def _default_mode():
+    return c_void_p.in_dll(framework("CoreFoundation"), "kCFRunLoopDefaultMode")
 
 
 def _property(handle, name):
@@ -67,9 +83,19 @@ def _text(handle, name):
     return text.value.decode()
 
 
+def _name(handle):
+    """Name the connection, or give None for anything but the settings part of a keyboard."""
+    model = _number(handle, "VendorID"), _number(handle, "ProductID")
+    if model == CABLE_ID and _number(handle, "MaxFeatureReportSize") >= SETTINGS_REPORT:
+        return _text(handle, "Product") or "MK75 candidate"
+    if model == RECEIVER_ID and _number(handle, "PrimaryUsagePage") == RECEIVER_PAGE:
+        return RECEIVER_NAME
+    return None
+
+
 @contextlib.contextmanager
 def _keyboards():
-    """Give {node: handle}. The handles work only inside this block."""
+    """Give {node: (handle, name)}. The handles work only inside this block."""
     core, kit = framework("CoreFoundation"), framework("IOKit")
     manager = kit.IOHIDManagerCreate(None, 0)
     kit.IOHIDManagerSetDeviceMatching(manager, None)
@@ -79,9 +105,8 @@ def _keyboards():
         if found:
             core.CFSetGetValues(found, handles)
         yield {
-            Path(f"usb-{_number(handle, 'LocationID'):08x}"): handle for handle in handles
-            if (_number(handle, "VendorID"), _number(handle, "ProductID")) == CABLE_ID
-            and _number(handle, "MaxFeatureReportSize") >= SETTINGS_REPORT
+            Path(f"usb-{_number(handle, 'LocationID'):08x}"): (handle, name) for handle in handles
+            if (name := _name(handle))
         }
     finally:
         if found:
@@ -101,10 +126,14 @@ def _check(result, action):
 class Device:
     def __init__(self, handle, name=None):
         self.handle, self.name = handle, name
+        self.received = collections.deque()
+
+    def _send(self, kind, report):
+        _check(framework("IOKit").IOHIDDeviceSetReport(
+            self.handle, kind, report[0], bytes(report), len(report)), "Sending to the keyboard")
 
     def send_feature(self, report):
-        _check(framework("IOKit").IOHIDDeviceSetReport(
-            self.handle, FEATURE, report[0], bytes(report), len(report)), "Sending to the keyboard")
+        self._send(FEATURE, report)
 
     def get_feature(self, report_id, size):
         report, length = ctypes.create_string_buffer(size), c_long(size)
@@ -113,10 +142,41 @@ class Device:
             self.handle, FEATURE, report_id, report, byref(length)), "Reading from the keyboard")
         return bytearray(report.raw[:length.value])
 
+    def write(self, report):
+        self._send(OUTPUT, report)
+
+    def read(self, seconds):
+        """Return the next incoming report, or None if none arrives in time."""
+        end = time.monotonic() + seconds
+        while not self.received:
+            left = end - time.monotonic()
+            framework("CoreFoundation").CFRunLoopRunInMode(_default_mode(), max(left, 0), True)
+            if left <= 0:
+                break
+        return self.received.popleft() if self.received else None
+
+    @contextlib.contextmanager
+    def listening(self):
+        """Collect incoming reports while read() waits in this thread."""
+        kit, buffer = framework("IOKit"), ctypes.create_string_buffer(64)
+
+        @Receiver
+        def receive(_context, _result, _sender, _kind, _report_id, report, length):
+            self.received.append(ctypes.string_at(report, length))
+
+        place = framework("CoreFoundation").CFRunLoopGetCurrent(), _default_mode()
+        kit.IOHIDDeviceRegisterInputReportCallback(self.handle, buffer, len(buffer), receive, None)
+        kit.IOHIDDeviceScheduleWithRunLoop(self.handle, *place)
+        try:
+            yield
+        finally:
+            kit.IOHIDDeviceUnscheduleFromRunLoop(self.handle, *place)
+            kit.IOHIDDeviceRegisterInputReportCallback(self.handle, buffer, len(buffer), Receiver(), None)
+
 
 def discover_devices():
     with _keyboards() as keyboards:
-        return [(node, _text(keyboards[node], "Product") or "MK75 candidate") for node in sorted(keyboards)]
+        return [(node, name) for node, (_handle, name) in sorted(keyboards.items())]
 
 
 def access(_node):
@@ -131,9 +191,11 @@ def open_device(node, patience=None):
         with _keyboards() as keyboards:
             if node not in keyboards:
                 raise OSError("The keyboard was disconnected")
-            handle = keyboards[node]
+            handle, name = keyboards[node]
+            device = Device(handle, node)
             _check(framework("IOKit").IOHIDDeviceOpen(handle, SHARED), "Opening the keyboard")
             try:
-                yield Device(handle, node)
+                with device.listening() if name == RECEIVER_NAME else contextlib.nullcontext():
+                    yield device
             finally:
                 framework("IOKit").IOHIDDeviceClose(handle, SHARED)

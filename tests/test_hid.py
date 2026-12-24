@@ -46,6 +46,7 @@ class FakeMac:
 
     def __init__(self, *devices):
         self.devices, self.values, self.calls, self.result = devices, [], [], 0
+        self.incoming, self.receive = [], None
 
     def CFStringCreateWithCString(self, _allocator, text, _encoding):
         return text.decode()
@@ -79,6 +80,23 @@ class FakeMac:
     def CFStringGetCString(self, value, text, _size, _encoding):
         text.value = self.values[value - 1].encode()
 
+    def CFRunLoopGetCurrent(self):
+        return 97
+
+    def CFRunLoopRunInMode(self, *_args):
+        if self.incoming:
+            report = self.incoming.pop(0)
+            self.receive(None, 0, None, 0, report[0], ctypes.cast(ctypes.c_char_p(report), ctypes.c_void_p), len(report))
+
+    def IOHIDDeviceRegisterInputReportCallback(self, _handle, _buffer, _size, receive, _context):
+        self.receive = receive
+
+    def IOHIDDeviceScheduleWithRunLoop(self, handle, *_place):
+        self.calls.append(("listen", handle))
+
+    def IOHIDDeviceUnscheduleFromRunLoop(self, handle, *_place):
+        self.calls.append(("stop listening", handle))
+
     def IOHIDDeviceOpen(self, handle, option):
         self.calls.append(("open", handle, option))
         return self.result
@@ -110,7 +128,7 @@ class MacTests(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         for change in (
-            patch.object(mac, "framework", return_value=system),
+            patch.object(mac, "framework", return_value=system), patch.object(mac, "_default_mode"),
             patch.object(mac, "CONFIRMED", Path(folder.name) / "new/keyboards"),
         ):
             change.start()
@@ -132,6 +150,18 @@ class MacTests(unittest.TestCase):
         used = [call for call in system.calls if call[0] != "release"]
         self.assertEqual(used, [("open", 2, 0), ("set", 2, 2, 6, report, 520), ("get", 2, 6, 520), ("close", 2)])
         self.assertEqual(system.calls[-2:], [("release", 98), ("release", 99)])
+
+    def test_receiver_sends_and_collects_reports(self):
+        receiver = {"VendorID": 0x3554, "ProductID": 0xFA09, "LocationID": 0x14200000}
+        system = self.use({**receiver, "PrimaryUsagePage": 1}, {**receiver, "PrimaryUsagePage": 0xFF02})
+        self.assertEqual(mac.discover_devices(), [(self.node, device.RECEIVER_NAME)])
+        with mac.open_device(self.node) as keyboard:
+            self.assertIsNone(keyboard.read(0))
+            system.incoming = [b"\x13one", b"\x13two"]
+            keyboard.write(b"\x13ask")
+            self.assertEqual([keyboard.read(1), keyboard.read(1), keyboard.read(0)], [b"\x13one", b"\x13two", None])
+        used = [call for call in system.calls if call[0] != "release"]
+        self.assertEqual(used, [("open", 2, 0), ("listen", 2), ("set", 2, 1, 0x13, b"\x13ask", 4), ("stop listening", 2), ("close", 2)])
 
     def test_problems_are_explained(self):
         system = self.use(interface(520))

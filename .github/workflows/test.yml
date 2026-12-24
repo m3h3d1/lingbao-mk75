@@ -24,7 +24,7 @@ jobs:
         run: |
           file=$(ls dist/mk75* | grep -v sha256)
           "$file" --version
-          ("$file" --read-config || true) | tee /dev/stderr | grep "No matching HID interface"
+          ("$file" --read-config || true) | tee /dev/stderr | grep "No MK75 found"
           "$file" web --no-browser &
           curl --silent --fail --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:8075/ | grep "<title>MK75</title>"
           kill $!

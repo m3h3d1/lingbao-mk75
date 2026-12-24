@@ -12,7 +12,7 @@ Based on December 2026 research of AULA F75 projects (same USB IDs) and the MK75
 | Music over wireless | Low | Works on the F75 at lower frame rates [3] |
 | Win key lock, knob mode | Low | Listed for the F75 [4] |
 | Remapping and debounce on the page | Low | Command line only today |
-| Mac: wireless | Low | The cable, including music, works on a Mac, tested with one MK75 on macOS 27.2 |
+| Bluetooth on a Mac | Low | Another project reports that macOS drops some of the keyboard's Bluetooth replies [3] |
 | Custom animations, tray icon, start at login | Low | Optional |
 
 ## Improvements
@@ -28,7 +28,6 @@ Based on December 2026 research of AULA F75 projects (same USB IDs) and the MK75
 - Music modes 2–10, and the color, brightness and gentle options
 - Typing during music and after Ctrl+C
 - Delete, Fn, Win, End, Page Up, Page Down and `'` light the right keys
-- Side lights through the receiver
 - Effect 1 speed
 - Effect and speed survive reconnecting
 - Typing ripples during music (the dark base is effect 7; effect 0 could replace it)

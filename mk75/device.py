@@ -63,7 +63,7 @@ def select_device(matches, selected):
                 return node
         raise ValueError(f"{selected}: device is not currently discovered; rerun discovery after reconnecting")
     if not matches:
-        raise ValueError("No matching HID interface found; check the cable, Bluetooth or receiver and rerun discovery")
+        raise ValueError("No MK75 found. Connect it, then try again. A Mac needs the cable or the 2.4 GHz receiver")
     if len(matches) > 1:
         paths = ", ".join(str(node) for node, _name in matches)
         raise ValueError(f"Multiple matching devices found ({paths}); select one with --device")
