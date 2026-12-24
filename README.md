@@ -2,6 +2,8 @@
 
 Set up the MK75 keyboard on Linux over USB, Bluetooth or the 2.4 GHz receiver, from a local web page or the command line. It needs only Python 3.
 
+> Unofficial project, not connected to LINGBAO or KZZI. Tested on one MK75. It changes settings stored in the keyboard, so use it at your own risk and take a [backup](#backup) first.
+
 ## Set up
 
 ```sh
@@ -124,3 +126,7 @@ The first change over each connection asks you to confirm that the keyboard is a
 - `tests/`: run with `python3 -m unittest`, no keyboard needed
 - [PROTOCOL.md](docs/PROTOCOL.md): how the keyboard is controlled
 - [ROADMAP.md](docs/ROADMAP.md): what is missing or unchecked
+
+## License
+
+[MIT](LICENSE)

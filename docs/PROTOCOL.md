@@ -8,7 +8,7 @@ Addresses refer to `OemDrv.exe` from the Windows driver. Facts were checked on a
 - `app/OemDrv.exe`, SHA-256 `ecc97d0c6a329fabb09ae9014a197bf985c24e53a9ce3b0e9db5e5c37accba25`
 - Model file `app/Dev/kb/MK75/KB.ini`
 - Extract without running it: `innoextract -d <dir> <installer>`
-- The [MK75 manual](../../lingbao%20mk75%20manual.pdf) and [keylux protocol notes](https://github.com/SibteProf/keylux/blob/main/docs/PROTOCOL.md)
+- The MK75 manual (not included) and [keylux protocol notes](https://github.com/SibteProf/keylux/blob/main/docs/PROTOCOL.md)
 
 ## Connections
 
