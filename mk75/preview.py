@@ -5,11 +5,10 @@ import array
 import math
 import random
 import struct
-import subprocess
 import zlib
 from pathlib import Path
 
-from . import music
+from . import audio, music
 from .device import KEY_SLOTS
 from .player import FRAME_GAP
 
@@ -29,15 +28,8 @@ def test_tone(seconds):
 
 
 def live_audio(seconds):
-    sink = subprocess.run(["pactl", "get-default-sink"], check=True, capture_output=True, text=True)
-    process = subprocess.Popen(
-        ["parec", f"--device={sink.stdout.strip()}.monitor", "--format=s16le",
-         f"--rate={music.RATE}", "--channels=2", "--latency-msec=20"], stdout=subprocess.PIPE)
-    try:
-        return array.array("h", process.stdout.read(seconds * music.RATE * 4))[::2]
-    finally:
-        process.terminate()
-        process.wait()
+    with audio.capture(audio.speaker_source(), music.RATE, 2, music.TICK * 4) as read:
+        return array.array("h", b"".join(read() for _ in range(seconds * music.RATE // music.TICK)))[::2]
 
 
 def run(number, samples, *style):

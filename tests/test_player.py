@@ -1,45 +1,44 @@
+import contextlib
 import signal
 import unittest
 from unittest.mock import patch
 
-from mk75 import player
+from mk75 import audio, player
 
 
 class PlayerTests(unittest.TestCase):
     def setUp(self):
-        which = patch.object(player.shutil, "which", return_value="/usr/bin/tool")
-        which.start()
-        self.addCleanup(which.stop)
+        source = patch.object(player.audio, "speaker_source", return_value=b"speakers.monitor")
+        source.start()
+        self.addCleanup(source.stop)
 
-    def test_missing_sound_tools_leave_the_keyboard_alone(self):
-        with (
-            patch.object(player.shutil, "which", return_value=None), patch.object(player, "update_lighting") as update,
-            self.assertRaisesRegex(ValueError, "Install pulseaudio-utils"),
-        ):
+    def listen(self, read):
+        @contextlib.contextmanager
+        def capture(source, _rate, _channels, size):
+            self.assertEqual(source, b"speakers.monitor")
+            yield lambda: read(size)
+        return patch.object(player.audio, "capture", capture)
+
+    def test_missing_sound_library_leaves_the_keyboard_alone(self):
+        player.audio.speaker_source.side_effect = lambda: audio.library("libmissing.so", {})
+        with patch.object(player, "update_lighting") as update, self.assertRaisesRegex(ValueError, "Install libpulse0"):
             player.music_mode(object(), bytearray(128), 1)
         update.assert_not_called()
 
     def test_music_pulse_streams_frames_and_restores_effect(self):
-        class Stream:
-            def __init__(self):
-                self.calls = 0
-            def read(self, _size):
-                self.calls += 1
-                if self.calls == 1:
-                    return b"\x00\x40" * 320
-                raise KeyboardInterrupt
-        class Process:
-            def __init__(self, *_args, **_kwargs):
-                self.stdout = Stream()
-            def terminate(self): pass
-            def wait(self): return 0
+        reads = iter([b"\x00\x40" * 320])
+
+        def read(_size):
+            for samples in reads:
+                return samples
+            raise KeyboardInterrupt
+
         config = bytearray(128)
         config[10] = 13
         quiet = config.copy()
         quiet[10] = 7
         with (
-            patch.object(player.subprocess, "Popen", Process),
-            patch.object(player.subprocess, "run", return_value=type("Result", (), {"stdout": "sink0"})()),
+            self.listen(read),
             patch.object(player, "update_lighting") as update,
             patch.object(player, "read_config", return_value=quiet),
             patch.object(player.fcntl, "ioctl") as ioctl,
@@ -67,13 +66,12 @@ class PlayerTests(unittest.TestCase):
 
         handler = signal.getsignal(signal.SIGINT)
         with (
-            patch.object(player.subprocess, "Popen"),
-            patch.object(player.subprocess, "run"),
+            self.listen(bytes),
             patch.object(player, "update_lighting", update),
             patch.object(player, "read_config"),
             patch.object(player.fcntl, "ioctl"),
         ):
-            with player.host_audio(object(), config, bytes(3)):
+            with player.host_audio(object(), config, bytes(3), 8000, 1, 800):
                 raise KeyboardInterrupt
         self.assertEqual(restored, [13])
         self.assertIs(signal.getsignal(signal.SIGINT), handler)
@@ -82,24 +80,18 @@ class PlayerTests(unittest.TestCase):
         clock = [100.0]
         sent = []
 
-        class Process:
-            def __init__(self, *_args, **_kwargs):
-                self.stdout = self
-                self.reads = 0
-            def read(self, size):
-                self.reads += 1
-                if self.reads > 10:
-                    raise KeyboardInterrupt
+        reads = iter(range(10))
+
+        def read(size):
+            for _ in reads:
                 clock[0] += 0.02
                 return bytes(size)
-            def terminate(self): pass
-            def wait(self): return 0
+            raise KeyboardInterrupt
 
         config = bytearray(128)
         config[10] = 7
         with (
-            patch.object(player.subprocess, "Popen", Process),
-            patch.object(player.subprocess, "run"),
+            self.listen(read),
             patch.object(player, "update_lighting"),
             patch.object(player, "send_frame", lambda *_: sent.append(clock[0])),
             patch.object(player.time, "sleep"),

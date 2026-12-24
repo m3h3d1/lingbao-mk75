@@ -3,11 +3,10 @@
 import array
 import contextlib
 import fcntl
-import shutil
 import signal
-import subprocess
 import time
 
+from . import audio
 from .cable import read_config, update_lighting
 from .device import KEY_SLOTS
 from .music import MODES, RATE, TICK, frame
@@ -23,37 +22,19 @@ def send_frame(device, payload):
 
 
 @contextlib.contextmanager
-def host_audio(device, config, off, *options):
+def host_audio(device, config, off, rate, channels, size):
     """Capture desktop audio with the built-in effect off, then restore it."""
-    if not (shutil.which("pactl") and shutil.which("parec")):
-        raise ValueError("Music needs pactl and parec. Install pulseaudio-utils (libpulse on Arch)")
+    source = audio.speaker_source()
     original_effect = config[10]
-    process = None
-
-    def read(size):
-        samples = process.stdout.read(size)
-        if not samples:
-            raise ValueError("Audio capture stopped")
-        return samples
-
     try:
         update_lighting(device, config, None, None, 7)
         time.sleep(0.4)  # the firmware repaints after a config write
-        sink = subprocess.run(
-            ["pactl", "get-default-sink"], check=True, capture_output=True, text=True
-        ).stdout.strip()
-        process = subprocess.Popen(
-            ["parec", f"--device={sink}.monitor", "--format=s16le", *options],
-            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        )
-        yield read
+        with audio.capture(source, rate, channels, size) as read:
+            yield read
     except KeyboardInterrupt:
         pass
     finally:
         handler = signal.signal(signal.SIGINT, signal.SIG_IGN)
-        if process is not None:
-            process.terminate()
-            process.wait()
         time.sleep(0.5)  # writing while Ctrl+C is still held stalls typing
         try:
             send_frame(device, off)
@@ -64,9 +45,9 @@ def host_audio(device, config, off, *options):
 
 
 def music_pulse(device, config):
-    with host_audio(device, config, bytes((0, 0, 0, 1, 0)), "--rate=8000", "--channels=1") as read:
+    with host_audio(device, config, bytes((0, 0, 0, 1, 0)), 8000, 1, 800) as read:  # 50 ms per frame
         while True:
-            samples = read(800)  # 50 ms per frame
+            samples = read()
             peak = max(
                 (abs(int.from_bytes(samples[i:i + 2], "little", signed=True))
                  for i in range(0, len(samples) - 1, 2)),
@@ -78,12 +59,11 @@ def music_pulse(device, config):
 def music_mode(device, config, number, color=None, brightness=4, gentle=False, show=False):
     mode = MODES[number](KEY_SLOTS)
     mode.style(color, brightness, gentle)
-    options = (f"--rate={RATE}", "--channels=2", "--latency-msec=20")
-    with host_audio(device, config, frame({}), *options) as read:
+    with host_audio(device, config, frame({}), RATE, 2, TICK * 4) as read:
         sent = 0.0
         pending = None
         while True:
-            left = array.array("h", read(TICK * 4))[::2]
+            left = array.array("h", read())[::2]
             pending = mode.tick(left) or pending
             # Frames closer than 45 ms apart make the keyboard drop key presses.
             if pending and time.monotonic() - sent >= FRAME_GAP:

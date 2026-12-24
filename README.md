@@ -106,7 +106,7 @@ python3 probe.py --music-mode 1 --music-color 00ffff --music-brightness 2 --musi
 python3 probe.py --music-pulse        # Esc pulses red
 ```
 
-Music needs `pactl` and `parec` (package `pulseaudio-utils`, or `libpulse` on Arch). Ctrl+C stops it and restores your effect.
+Music uses the PulseAudio library, which most desktops already have, also with PipeWire. If it is missing, install `libpulse0` (`pulseaudio-libs` on Fedora, `libpulse` on Arch). Ctrl+C stops it and restores your effect.
 
 The modes are: 1 audio dance, 2 dazzling, 3 clouds and snow, 4 light field, 5 gurgling stream, 6 blooming, 7 pearl on jade, 8 clouds and moon, 9 mountains and waters, 10 raining silk. Only mode 1 has been checked on the keyboard with the current code.
 
@@ -126,7 +126,7 @@ The first change over each connection asks you to confirm that the keyboard is a
 
 ## Project
 
-- `mk75/`: keyboard communication (`cable.py`, `wireless.py`, `device.py`), music (`music.py`, `player.py`, `preview.py`), command line (`cli.py`) and web page (`server.py`, `page.html`)
+- `mk75/`: keyboard communication (`cable.py`, `wireless.py`, `device.py`), music (`audio.py`, `music.py`, `player.py`, `preview.py`), command line (`cli.py`) and web page (`server.py`, `page.html`)
 - `tests/`: run with `python3 -m unittest`, no keyboard needed
 - [PROTOCOL.md](docs/PROTOCOL.md): how the keyboard is controlled
 - [ROADMAP.md](docs/ROADMAP.md): what is missing or unchecked
