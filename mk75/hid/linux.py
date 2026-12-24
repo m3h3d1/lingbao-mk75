@@ -16,6 +16,8 @@ SET_FEATURE, GET_FEATURE = 0xC0004806, 0xC0004807  # the report size goes in bit
 
 
 class Device:
+    lossy = False
+
     def __init__(self, file, name=None):
         self.file, self.name = file, name
 

@@ -12,7 +12,6 @@ Based on December 2026 research of AULA F75 projects (same USB IDs) and the MK75
 | Music over wireless | Low | Works on the F75 at lower frame rates [3] |
 | Win key lock, knob mode | Low | Listed for the F75 [4] |
 | Remapping and debounce on the page | Low | Command line only today |
-| Bluetooth on a Mac | Low | Another project reports that macOS drops some of the keyboard's Bluetooth replies [3] |
 | Custom animations, tray icon, start at login | Low | Optional |
 
 ## Improvements

@@ -286,6 +286,7 @@ function run(path, body, done) {
   }
   waiting++;
   if (body) say("Saving…");
+  const slow = !state && setTimeout(() => say("Reading the settings. Over Bluetooth on a Mac this can take a minute"), 4000);
   queue = queue.then(async () => {
     try {
       const reply = await call(path, body);
@@ -298,6 +299,8 @@ function run(path, body, done) {
       say(error.message, true);
       if (waiting === 1) state = body ? await call("/api/state").catch(() => null) : null;
     }
+    clearTimeout(slow);
+    if (state && $("#message").textContent.startsWith("Reading the settings")) say("");
     waiting--;
     draw();
   });
@@ -730,7 +733,7 @@ $("#theme").onclick = () => {
 };
 nameTheme();
 addEventListener("focus", refresh);
-setInterval(() => { if (!document.hidden && (!state || state.music)) refresh(); }, 3000);
+setInterval(() => { if (!document.hidden && (!state || state.music || state.checking)) refresh(); }, 3000);
 setInterval(() => { if (!document.hidden && state?.link === "cable") refresh(); }, 60000);
 draw();
 refresh();

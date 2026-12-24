@@ -1,4 +1,4 @@
-"""Reach the keyboard through macOS's IOKit, over the cable or the 2.4 GHz receiver.
+"""Reach the keyboard through macOS's IOKit, over the cable, the 2.4 GHz receiver or Bluetooth.
 
 The keyboard is opened shared, so macOS keeps receiving its keys.
 """
@@ -9,15 +9,16 @@ import ctypes
 import functools
 import time
 from ctypes import (
-    CFUNCTYPE, POINTER, byref, c_bool, c_char_p, c_double, c_int, c_int32, c_int64, c_long, c_uint32, c_void_p,
+    CFUNCTYPE, POINTER, byref, c_bool, c_char_p, c_double, c_int, c_int32, c_int64, c_long, c_uint32, c_uint64,
+    c_void_p,
 )
 from pathlib import Path
 
 from .. import native
-from ..device import CONFIRMED, RECEIVER_NAME
+from ..device import BLUETOOTH_NAME, CONFIRMED, RECEIVER_NAME, WIRELESS_NAMES
 from .lock import lock
 
-CABLE_ID, RECEIVER_ID = (0x258A, 0x010C), (0x3554, 0xFA09)
+CABLE_ID, RECEIVER_ID, BLUETOOTH_ID = (0x258A, 0x010C), (0x3554, 0xFA09), (0x3554, 0xFA07)
 SETTINGS_REPORT = 519  # only the settings interface has a feature report this large
 RECEIVER_PAGE = 0xFF02  # the receiver's settings interface; the other one carries the keys
 UTF8, INT64 = 0x08000100, 4
@@ -41,6 +42,8 @@ FUNCTIONS = {
         "IOHIDManagerSetDeviceMatching": (None, c_void_p, c_void_p),
         "IOHIDManagerCopyDevices": (c_void_p, c_void_p),
         "IOHIDDeviceGetProperty": (c_void_p, c_void_p, c_void_p),
+        "IOHIDDeviceGetService": (c_uint32, c_void_p),
+        "IORegistryEntryGetRegistryEntryID": (c_int32, c_uint32, POINTER(c_uint64)),
         "IOHIDDeviceOpen": (c_int32, c_void_p, c_uint32),
         "IOHIDDeviceClose": (c_int32, c_void_p, c_uint32),
         "IOHIDDeviceSetReport": (c_int32, c_void_p, c_int, c_long, c_char_p, c_long),
@@ -90,7 +93,7 @@ def _name(handle):
         return _text(handle, "Product") or "MK75 candidate"
     if model == RECEIVER_ID and _number(handle, "PrimaryUsagePage") == RECEIVER_PAGE:
         return RECEIVER_NAME
-    return None
+    return BLUETOOTH_NAME if model == BLUETOOTH_ID else None
 
 
 @contextlib.contextmanager
@@ -105,7 +108,8 @@ def _keyboards():
         if found:
             core.CFSetGetValues(found, handles)
         yield {
-            Path(f"usb-{_number(handle, 'LocationID'):08x}"): (handle, name) for handle in handles
+            Path(f"{'bluetooth' if name == BLUETOOTH_NAME else 'usb'}-{_number(handle, 'LocationID'):08x}"): (handle, name)
+            for handle in handles
             if (name := _name(handle))
         }
     finally:
@@ -124,9 +128,15 @@ def _check(result, action):
 
 
 class Device:
-    def __init__(self, handle, name=None):
-        self.handle, self.name = handle, name
+    def __init__(self, handle, name=None, lossy=False):
+        self.handle, self.name, self.lossy = handle, name, lossy
         self.received = collections.deque()
+
+    @property
+    def identity(self):
+        kit, number = framework("IOKit"), c_uint64()
+        _check(kit.IORegistryEntryGetRegistryEntryID(kit.IOHIDDeviceGetService(self.handle), byref(number)), "Reading")
+        return number.value
 
     def _send(self, kind, report):
         _check(framework("IOKit").IOHIDDeviceSetReport(
@@ -192,10 +202,10 @@ def open_device(node, patience=None):
             if node not in keyboards:
                 raise OSError("The keyboard was disconnected")
             handle, name = keyboards[node]
-            device = Device(handle, node)
+            device = Device(handle, node, lossy=name == BLUETOOTH_NAME)  # macOS drops most Bluetooth replies
             _check(framework("IOKit").IOHIDDeviceOpen(handle, SHARED), "Opening the keyboard")
             try:
-                with device.listening() if name == RECEIVER_NAME else contextlib.nullcontext():
+                with device.listening() if name in WIRELESS_NAMES else contextlib.nullcontext():
                     yield device
             finally:
                 framework("IOKit").IOHIDDeviceClose(handle, SHARED)

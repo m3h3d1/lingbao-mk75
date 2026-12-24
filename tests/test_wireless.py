@@ -88,6 +88,33 @@ class WirelessTests(unittest.TestCase):
             wireless.write_colors(keyboard, b"\x55" + original[1:])
         self.assertEqual(keyboard.colors, original)
 
+    def test_lossy_reads_combine_what_arrives(self):
+        keyboard = self.keyboard()
+        keyboard.lossy, keyboard.block = True, bytes(range(126)) + b"\x5a\xa5"
+        config = wireless.read_config(keyboard)
+        self.assertEqual(config, keyboard.block)
+        self.assertIsNone(wireless.read_config(keyboard, config, stop=lambda: True))
+        keyboard.block = b"\x07" + config[1:]
+        self.assertEqual(wireless.read_config(keyboard, config), keyboard.block)
+
+    def test_lossy_quick_check_leaves_the_rest_to_the_full_one(self):
+        keyboard = self.keyboard()
+        keyboard.lossy = True
+        config = wireless.read_config(keyboard)
+        keyboard.lose = {7}
+        updated = b"\x01" + config[1:]
+        self.assertEqual(wireless.write_config(keyboard, updated, {0}), updated)
+        keyboard.block = updated[:100] + b"\x09" + updated[101:]
+        keyboard.lose = {7}
+        self.assertEqual(wireless.read_config(keyboard, updated), updated)
+        self.assertEqual(wireless.read_config(keyboard, updated, wireless.ALL_PARTS), keyboard.block)
+
+    def test_lossy_read_gives_up_on_a_silent_keyboard(self):
+        keyboard = self.keyboard()
+        keyboard.lossy, keyboard.serve = True, None
+        with patch.object(keyboard, "write"), self.assertRaisesRegex(ValueError, "press a key"):
+            wireless.read_config(keyboard)
+
     def test_battery(self):
         self.assertEqual(wireless.read_battery(self.keyboard()), {"level": 64, "status": "on battery"})
 

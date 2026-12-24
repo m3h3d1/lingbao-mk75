@@ -8,6 +8,8 @@ READ, WRITE, BATTERY = 0x44, 0x04, 0x4A
 READ_COLORS, WRITE_COLORS = 0x42, 0x02
 REPORT, SIZE, CHUNK, CONFIG_SIZE, COLORS_SIZE = 0x13, 20, 14, 128, 378
 REPLY_SECONDS = 1.0
+ALL_PARTS = set(range(10))
+CHANGING_PARTS = {0, 1, 4, 5, 6}  # the parts with settings that the program or the Fn keys change
 
 
 def message(command, total=1, index=0, data=b""):
@@ -24,8 +26,8 @@ def _send(device, report):
     device.write(report)
 
 
-def _replies(device, command):
-    end = time.monotonic() + REPLY_SECONDS
+def _replies(device, command, seconds=None):
+    end = time.monotonic() + (seconds or REPLY_SECONDS)
     while (left := end - time.monotonic()) > 0 and (data := device.read(left)):
         # key presses share this node and are ignored
         if len(data) == SIZE and data[:2] == bytes((REPORT, command)) and sum(data[:-1]) & 0xFF == data[-1]:
@@ -58,8 +60,40 @@ def _read(device, command, size):
     raise ValueError("Wireless reads do not agree")
 
 
-def read_config(device):
-    return _read(device, READ, CONFIG_SIZE)
+def _collect(device, wanted, known, stop):
+    """Gather settings parts one by one: each that can change must match the known one or arrive twice alike."""
+    settled, seen, silent = {}, {}, 0
+    end = time.monotonic() + 90
+    while wanted - settled.keys():
+        if stop and stop():
+            return None
+        if silent == 15 or time.monotonic() > end:
+            raise ValueError("No complete wireless reply; press a key on the keyboard and retry")
+        _send(device, message(READ))
+        silent += 1
+        for data in _replies(device, READ, 0.1):
+            silent, index, part = 0, data[3], data[5:5 + (data[4] & 0x0F)]
+            if index not in CHANGING_PARTS or part in (known.get(index), seen.get(index)):
+                settled[index] = part
+            seen[index] = part
+            if index == data[2] - 1:
+                break
+    return settled
+
+
+def read_config(device, known=None, wanted=CHANGING_PARTS, stop=None):
+    """Read all settings. On a lossy connection, only the wanted parts are read again if the rest is known."""
+    if not device.lossy:
+        return _read(device, READ, CONFIG_SIZE)
+    parts = {i: bytes(known[i * CHUNK:(i + 1) * CHUNK]) for i in ALL_PARTS} if known else {}
+    settled = _collect(device, wanted if known else ALL_PARTS, parts, stop)
+    if settled is None:
+        return None
+    parts.update(settled)
+    block = b"".join(parts[i] for i in sorted(parts))
+    if len(block) != CONFIG_SIZE or block[-2:] != b"\x5a\xa5":
+        raise ValueError("Unexpected settings from the keyboard")
+    return block
 
 
 def read_colors(device):
@@ -89,9 +123,9 @@ def _write(device, command, updated):
             raise ValueError("Write was not confirmed; run --read-config before retrying")
 
 
-def write_config(device, updated):
+def write_config(device, updated, wanted=ALL_PARTS):
     _write(device, WRITE, updated)
-    if read_config(device) != updated:
+    if read_config(device, updated, wanted) != updated:
         raise ValueError("Write could not be verified; run --read-config before retrying")
     return bytes(updated)
 

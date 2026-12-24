@@ -1,6 +1,6 @@
 # LINGBAO MK75 lighting utility
 
-Set up the MK75 keyboard on Linux and macOS, from a local web page or the command line. It works over USB and the 2.4 GHz receiver, and on Linux also over Bluetooth.
+Set up the MK75 keyboard on Linux and macOS, from a local web page or the command line. It works over USB, the 2.4 GHz receiver and Bluetooth.
 
 ![Lighting page](docs/images/lighting.png)
 
@@ -84,13 +84,13 @@ python3 probe.py --set-debounce 3      # 1–5; raise it if keys repeat
 
 ## What works on each connection
 
-| Feature | Cable | 2.4 GHz | Bluetooth (Linux only) |
+| Feature | Cable | 2.4 GHz | Bluetooth |
 | --- | --- | --- | --- |
 | Effects, side lights, sleep, debounce | Yes | Yes | Yes |
 | Key colors | Yes | Web page | No |
 | Music, backups, remapping | Yes | No | No |
 
-Effect color, sleep and debounce are tested over the cable only. Bluetooth can be slow. With no reply, press a key to wake the keyboard and retry.
+Effect color, sleep and debounce are tested over the cable only. Bluetooth can be slow, most of all on a Mac: the first read takes 10–20 seconds and a change 2–20, because macOS drops most of the replies. With no reply, press a key to wake the keyboard and retry.
 
 ## Key colors
 

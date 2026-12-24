@@ -163,6 +163,13 @@ class MacTests(unittest.TestCase):
         used = [call for call in system.calls if call[0] != "release"]
         self.assertEqual(used, [("open", 2, 0), ("listen", 2), ("set", 2, 1, 0x13, b"\x13ask", 4), ("stop listening", 2), ("close", 2)])
 
+    def test_bluetooth_is_found_and_marked_lossy(self):
+        self.use({"VendorID": 0x3554, "ProductID": 0xFA07, "LocationID": 0x14200000})
+        node = Path("bluetooth-14200000")
+        self.assertEqual(mac.discover_devices(), [(node, device.BLUETOOTH_NAME)])
+        with mac.open_device(node) as keyboard:
+            self.assertTrue(keyboard.lossy)
+
     def test_problems_are_explained(self):
         system = self.use(interface(520))
         system.result = ctypes.c_int32(mac.NOT_PERMITTED).value

@@ -21,7 +21,7 @@ class FakeKeyboard(server.Keyboard):
 
     def __init__(self, link="cable"):
         super().__init__()
-        self.link = link
+        self.link, self.lossy = link, False
         self.config = bytearray(128)
         self.config[9:12] = 0, 12, 0x20
         self.config[0x50:0x52] = 3, 0x33
@@ -35,7 +35,7 @@ class FakeKeyboard(server.Keyboard):
     @contextlib.contextmanager
     def open(self):
         device = unittest.mock.Mock()
-        device.name = "/dev/fake"
+        device.name, device.lossy, device.identity = "/dev/fake", self.lossy, 1
         yield device, self.link
 
     def write(self, _device, updated):
@@ -126,6 +126,30 @@ class WebTests(unittest.TestCase):
     def test_effects_the_windows_app_hides_are_not_offered(self):
         self.assertEqual([effect["id"] for effect in server.PAGE_DATA["effects"]],
                          [0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 15, 16, 17, 21])
+
+    def test_lossy_change_is_fully_checked_afterwards(self):
+        self.start("bluetooth")
+        keyboard, reads, wrong = self.keyboard, [], []
+
+        def read(_device, known=None, wanted=(), stop=None):
+            reads.append("full" if known is None or wanted else "quick")
+            return bytes(keyboard.config) + (b"wrong" if wanted and wrong else b"")
+
+        keyboard.lossy = True
+        def write(device, updated, wanted):
+            self.assertEqual(wanted, {5})
+            return keyboard.write(device, updated)
+
+        with patch.object(server.wireless, "read_config", read), patch.object(server.wireless, "write_config", write):
+            for level, bad in ((1, []), (2, [1])):
+                reads.clear()
+                wrong[:] = bad
+                status, state = self.request("/api/lighting", {"brightness": level})
+                self.assertEqual((status, state["brightness"], state["checking"]), (200, level, True))
+                keyboard.checker.join()
+                self.assertEqual(reads[-2:], ["quick", "full"] if bad else ["full", "full"])
+                self.assertEqual("differ" in (self.request("/api/state")[1]["notice"] or ""), bool(bad))
+            self.assertEqual(reads[-1], "full")
 
     def test_changes_wait_until_the_keyboard_is_confirmed(self):
         self.start()

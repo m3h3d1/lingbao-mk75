@@ -203,6 +203,8 @@ def main(argv=None):
                 print(f"Saved {'backup' if args.backup else 'lighting profile'} to {path}")
                 return 0
             operation_name = "configuration read"
+            if device.lossy:
+                print("Bluetooth is slow on a Mac. This can take a minute.")
             config = wireless.read_config(device) if cableless else read_config(device)
             if args.music_pulse:
                 operation_name = "music audio"

@@ -51,6 +51,7 @@ Packet: `13`, command, package count, package index, length, 14 data bytes, sum 
 - Replies are often lost: repeat the request and combine parts by index. A sleeping keyboard does not answer.
 - Wait for a reply to each written packet. A color write takes 0.7 s.
 - The Windows driver sends `0x07` and `0x06` before reading (`0x40c2c3`, `0x40c36f`); they are not needed.
+- Over Bluetooth, macOS passes on about one packet per 15 ms, so 4–6 of the 10 settings packets arrive per request. Which ones varies; a larger report queue does not help.
 - Windows app support for Bluetooth is unverified.
 
 ## Settings block

@@ -94,6 +94,11 @@ class Keyboard:
         self.frame = None
         self.output = ""
         self.hint = None
+        self.remembered = {}
+        self.unchecked = False
+        self.checker = None
+        self.hurry = threading.Event()
+        self.warning = None
 
     @contextlib.contextmanager
     def open(self):
@@ -104,7 +109,43 @@ class Keyboard:
             yield device, LINKS.get(self.name, "cable")
 
     def read(self, device, link):
-        return read_config(device) if link == "cable" else wireless.read_config(device)
+        if link == "cable" or not device.lossy:
+            return read_config(device) if link == "cable" else wireless.read_config(device)
+        config = wireless.read_config(device, self.remembered.get(device.identity))
+        self.remembered = {device.identity: config}
+        return config
+
+    def write_lossy(self, device, updated):
+        """Check the changed settings now and leave the slow full check to check_rest()."""
+        (before,), self.remembered = self.remembered.values(), {}
+        changed = {i // wireless.CHUNK for i, (old, new) in enumerate(zip(before, updated)) if old != new}
+        wireless.write_config(device, updated, changed)
+        self.remembered = {device.identity: bytes(updated)}
+        self.unchecked = True
+        return bytes(updated)
+
+    def check_later(self):
+        if self.unchecked and not self.checking():
+            self.checker = threading.Thread(target=self.check_rest, daemon=True)
+            self.checker.start()
+
+    def checking(self):
+        return self.checker is not None and self.checker.is_alive()
+
+    def check_rest(self):
+        try:
+            with self.lock, self.open() as (device, _link):
+                if known := device.lossy and self.remembered.get(device.identity):
+                    config = wireless.read_config(device, known, wireless.ALL_PARTS, stop=self.hurry.is_set)
+                    if config is None:
+                        return
+                    if config != known:
+                        self.remembered = {}
+                        self.warning = "Some settings differ from what was saved. Check your lighting"
+                self.unchecked = False
+        except (OSError, ValueError) as error:
+            self.remembered, self.unchecked = {}, False
+            self.warning = f"The last change could not be fully checked: {error}"
 
     def check_battery(self, device, link):
         try:
@@ -140,10 +181,12 @@ class Keyboard:
         return self.last
 
     def state(self):
+        if self.checking():
+            return {**self.last, "checking": True}
         with self.lock:
             if self.music and self.music.poll() is None:
                 return {**self.last, "music": self.mode, "notice": self.hint}
-            notice = None
+            notice, self.warning = self.warning, None
             if self.music:
                 self.stop_music()
                 notice = f"Music stopped. {self.output}".strip()
@@ -166,13 +209,19 @@ class Keyboard:
             raise ValueError("First confirm that this keyboard is an MK75. Reload the page")
 
     def change(self, action):
+        self.hurry.set()
         with self.lock:
+            self.hurry.clear()
             self.stop_music()
-            with self.open() as (device, link):
-                self.check_confirmed()
-                config = self.read(device, link)
-                write = None if link == "cable" else wireless.write_config
-                return self.describe(device, link, action(device, link, config, write))
+            try:
+                with self.open() as (device, link):
+                    self.check_confirmed()
+                    config = self.read(device, link)
+                    write = None if link == "cable" else self.write_lossy if device.lossy else wireless.write_config
+                    state = self.describe(device, link, action(device, link, config, write))
+            finally:
+                self.check_later()
+            return {**state, "checking": self.unchecked}
 
     def set_lighting(self, data):
         only(data, "effect", "brightness", "speed", "color")

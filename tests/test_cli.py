@@ -77,6 +77,7 @@ class ProbeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "rerun discovery"):
             device.select_device([(a, "one")], b)
         self.assertEqual(device.select_device([(a, "one"), (b, "two")], b), b)
+        self.assertEqual(device.select_device([(a, device.RECEIVER_NAME), (b, device.BLUETOOTH_NAME)], None), b)
 
     def test_stale_device_fails_even_for_discovery(self):
         with (

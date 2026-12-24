@@ -63,7 +63,9 @@ def select_device(matches, selected):
                 return node
         raise ValueError(f"{selected}: device is not currently discovered; rerun discovery after reconnecting")
     if not matches:
-        raise ValueError("No MK75 found. Connect it, then try again. A Mac needs the cable or the 2.4 GHz receiver")
+        raise ValueError("No MK75 found. Connect it, then try again")
+    if BLUETOOTH_NAME in (names := [name for _node, name in matches]) and RECEIVER_NAME in names:
+        matches = [match for match in matches if match[1] != RECEIVER_NAME]  # it stays plugged in, but is not in use
     if len(matches) > 1:
         paths = ", ".join(str(node) for node, _name in matches)
         raise ValueError(f"Multiple matching devices found ({paths}); select one with --device")
