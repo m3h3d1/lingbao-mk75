@@ -4,6 +4,12 @@ Set up the MK75 keyboard on Linux over USB, Bluetooth or the 2.4 GHz receiver, f
 
 > Unofficial project, not connected to LINGBAO or KZZI. Tested on one MK75. It changes settings stored in the keyboard, so use it at your own risk and take a [backup](#backup) first.
 
+![Lighting page](docs/images/lighting.png)
+
+| Key colors | Music |
+| --- | --- |
+| ![Key colors page](docs/images/keys.png) | ![Music page](docs/images/music.png) |
+
 ## Set up
 
 ```sh
