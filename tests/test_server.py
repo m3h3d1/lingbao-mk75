@@ -1,5 +1,6 @@
 import contextlib
 import http.client
+import io
 import json
 import signal
 import subprocess
@@ -264,7 +265,7 @@ class WebTests(unittest.TestCase):
     def test_music_stops_before_another_change(self):
         self.start()
         real, children = subprocess.Popen, []
-        waiting = "import signal,sys\ntry:\n print('frame 0a0b0c', flush=True); signal.pause()\nexcept KeyboardInterrupt: sys.exit(0)"
+        waiting = "import signal,sys\ntry:\n print('Hint: no sound', flush=True); print('frame 000000', flush=True); signal.pause()\nexcept KeyboardInterrupt: sys.exit(0)"
 
         def popen(command, **options):
             children.append((command, real([sys.executable, "-c", waiting], **options)))
@@ -282,7 +283,10 @@ class WebTests(unittest.TestCase):
             if self.keyboard.frame:
                 break
             time.sleep(0.02)
-        self.assertEqual(self.request("/api/frame")[1], {"frame": "0a0b0c"})
+        self.assertEqual(self.request("/api/frame")[1], {"frame": "000000"})
+        self.assertEqual(self.request("/api/state")[1]["notice"], "no sound")
+        self.keyboard.follow(io.StringIO("frame 0a0b0c\n"))
+        self.assertIsNone(self.request("/api/state")[1]["notice"])
         self.assertIsNone(self.request("/api/lighting", {"brightness": 1})[1]["music"])
         self.assertEqual(child.returncode, 0)
         self.assertEqual(self.request("/api/frame")[1], {"frame": None})

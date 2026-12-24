@@ -5,7 +5,7 @@ import contextlib
 import signal
 import time
 
-from . import audio
+from . import sound
 from .cable import read_config, update_lighting
 from .device import KEY_SLOTS
 from .music import MODES, RATE, TICK, frame
@@ -23,12 +23,12 @@ def send_frame(device, payload):
 @contextlib.contextmanager
 def host_audio(device, config, off, rate, channels, size):
     """Capture desktop audio with the built-in effect off, then restore it."""
-    source = audio.speaker_source()
+    source = sound.speaker_source()
     original_effect = config[10]
     try:
         update_lighting(device, config, None, None, 7)
         time.sleep(0.4)  # the firmware repaints after a config write
-        with audio.capture(source, rate, channels, size) as read:
+        with sound.capture(source, rate, channels, size) as read:
             yield read
     except KeyboardInterrupt:
         pass

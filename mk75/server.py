@@ -93,6 +93,7 @@ class Keyboard:
         self.reader = None
         self.frame = None
         self.output = ""
+        self.hint = None
 
     @contextlib.contextmanager
     def open(self):
@@ -141,7 +142,7 @@ class Keyboard:
     def state(self):
         with self.lock:
             if self.music and self.music.poll() is None:
-                return {**self.last, "music": self.mode}
+                return {**self.last, "music": self.mode, "notice": self.hint}
             notice = None
             if self.music:
                 self.stop_music()
@@ -285,7 +286,7 @@ class Keyboard:
             self.music = subprocess.Popen(
                 command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True
             )
-            self.mode, self.frame, self.output = mode, None, ""
+            self.mode, self.frame, self.output, self.hint = mode, None, "", None
             self.reader = threading.Thread(target=self.follow, args=(self.music.stdout,), daemon=True)
             self.reader.start()
             return {**self.last, "music": mode}
@@ -295,6 +296,10 @@ class Keyboard:
             for line in output:
                 if line.startswith("frame "):
                     self.frame = line.split()[1]
+                    if self.frame.strip("0"):
+                        self.hint = None
+                elif line.startswith("Hint: "):
+                    self.hint = line.removeprefix("Hint: ").strip()
                 elif line.strip():
                     self.output = line.strip()
 

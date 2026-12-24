@@ -12,7 +12,7 @@ Based on December 2026 research of AULA F75 projects (same USB IDs) and the MK75
 | Music over wireless | Low | Works on the F75 at lower frame rates [3] |
 | Win key lock, knob mode | Low | Listed for the F75 [4] |
 | Remapping and debounce on the page | Low | Command line only today |
-| Mac: wireless and music | Low | The cable works on a Mac, tested with one MK75 on macOS 27.2 |
+| Mac: wireless | Low | The cable, including music, works on a Mac, tested with one MK75 on macOS 27.2 |
 | Custom animations, tray icon, start at login | Low | Optional |
 
 ## Improvements

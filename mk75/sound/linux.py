@@ -1,9 +1,10 @@
-"""Listen to what the speakers play, using the system's PulseAudio library."""
+"""Listen through the system's PulseAudio library, which also works with PipeWire."""
 
 import contextlib
 import ctypes
-import sys
 from ctypes import CFUNCTYPE, POINTER, byref, c_char_p, c_int, c_size_t, c_uint8, c_uint32, c_void_p
+
+from ..native import load
 
 READY, FAILED = 4, 5
 RECORD, S16LE, UNSET = 2, 3, 0xFFFFFFFF
@@ -29,21 +30,15 @@ ServerInfoCallback = CFUNCTYPE(None, c_void_p, POINTER(ServerInfo), c_void_p)
 
 def library(name, functions):
     try:
-        loaded = ctypes.CDLL(name)
+        return load(name, functions)
     except OSError:
         raise ValueError(
             "Music needs the PulseAudio library. Install libpulse0 (pulseaudio-libs on Fedora, libpulse on Arch)"
         ) from None
-    for function, (result, *arguments) in functions.items():
-        getattr(loaded, function).restype = result
-        getattr(loaded, function).argtypes = arguments
-    return loaded
 
 
 def speaker_source():
     """Name the default speakers' own recording source, so the microphone is never used."""
-    if sys.platform == "darwin":
-        raise ValueError("Music does not work on a Mac yet")
     pulse = library("libpulse.so.0", {
         "pa_mainloop_new": (c_void_p,),
         "pa_mainloop_get_api": (c_void_p, c_void_p),
@@ -81,7 +76,6 @@ def speaker_source():
 
 @contextlib.contextmanager
 def capture(source, rate, channels, size):
-    """Give a function that waits for the next `size` bytes of 16-bit sound."""
     simple = library("libpulse-simple.so.0", {
         "pa_simple_new": (
             c_void_p, c_char_p, c_char_p, c_int, c_char_p, c_char_p,

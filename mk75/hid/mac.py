@@ -9,6 +9,7 @@ import functools
 from ctypes import POINTER, byref, c_bool, c_char_p, c_int, c_int32, c_int64, c_long, c_uint32, c_void_p
 from pathlib import Path
 
+from .. import native
 from ..device import CONFIRMED
 from .lock import lock
 
@@ -17,7 +18,6 @@ SETTINGS_REPORT = 519  # only the settings interface has a feature report this l
 UTF8, INT64 = 0x08000100, 4
 SHARED, FEATURE = 0, 2
 NOT_PERMITTED = 0xE00002E2
-FRAMEWORKS = "/System/Library/Frameworks/{0}.framework/{0}"
 FUNCTIONS = {
     "CoreFoundation": {
         "CFStringCreateWithCString": (c_void_p, c_void_p, c_char_p, c_uint32),
@@ -42,11 +42,7 @@ FUNCTIONS = {
 
 @functools.lru_cache
 def framework(name):
-    library = ctypes.CDLL(FRAMEWORKS.format(name))
-    for function, (result, *arguments) in FUNCTIONS[name].items():
-        getattr(library, function).restype = result
-        getattr(library, function).argtypes = arguments
-    return library
+    return native.framework(name, FUNCTIONS[name])
 
 
 def _property(handle, name):

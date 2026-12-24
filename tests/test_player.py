@@ -3,12 +3,13 @@ import signal
 import unittest
 from unittest.mock import Mock, patch
 
-from mk75 import audio, player
+from mk75 import player
+from mk75.sound import linux
 
 
 class PlayerTests(unittest.TestCase):
     def setUp(self):
-        source = patch.object(player.audio, "speaker_source", return_value=b"speakers.monitor")
+        source = patch.object(player.sound, "speaker_source", return_value=b"speakers.monitor")
         source.start()
         self.addCleanup(source.stop)
 
@@ -17,10 +18,10 @@ class PlayerTests(unittest.TestCase):
         def capture(source, _rate, _channels, size):
             self.assertEqual(source, b"speakers.monitor")
             yield lambda: read(size)
-        return patch.object(player.audio, "capture", capture)
+        return patch.object(player.sound, "capture", capture)
 
     def test_missing_sound_library_leaves_the_keyboard_alone(self):
-        player.audio.speaker_source.side_effect = lambda: audio.library("libmissing.so", {})
+        player.sound.speaker_source.side_effect = lambda: linux.library("libmissing.so", {})
         with patch.object(player, "update_lighting") as update, self.assertRaisesRegex(ValueError, "Install libpulse0"):
             player.music_mode(object(), bytearray(128), 1)
         update.assert_not_called()

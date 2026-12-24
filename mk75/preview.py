@@ -8,7 +8,7 @@ import struct
 import zlib
 from pathlib import Path
 
-from . import audio, music
+from . import music, sound
 from .device import KEY_SLOTS
 from .player import FRAME_GAP
 
@@ -28,7 +28,7 @@ def test_tone(seconds):
 
 
 def live_audio(seconds):
-    with audio.capture(audio.speaker_source(), music.RATE, 2, music.TICK * 4) as read:
+    with sound.capture(sound.speaker_source(), music.RATE, 2, music.TICK * 4) as read:
         return array.array("h", b"".join(read() for _ in range(seconds * music.RATE // music.TICK)))[::2]
 
 
