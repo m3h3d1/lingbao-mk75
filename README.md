@@ -1,6 +1,6 @@
-# LINGBAO MK75 Linux lighting utility
+# LINGBAO MK75 lighting utility
 
-Set up the MK75 keyboard on Linux over USB, Bluetooth or the 2.4 GHz receiver, from a local web page or the command line. It needs only Python 3.
+Set up the MK75 keyboard on Linux and macOS, from a local web page or the command line. Linux works over USB, Bluetooth and the 2.4 GHz receiver; a Mac needs the cable.
 
 ![Lighting page](docs/images/lighting.png)
 
@@ -8,7 +8,32 @@ Set up the MK75 keyboard on Linux over USB, Bluetooth or the 2.4 GHz receiver, f
 | --- | --- |
 | ![Key colors page](docs/images/keys.png) | ![Music page](docs/images/music.png) |
 
-## Set up
+## Download
+
+**Linux** (64-bit PC):
+
+```sh
+curl -fL -o mk75 https://github.com/m3h3d1/lingbao-mk75/releases/latest/download/mk75
+chmod +x mk75
+./mk75 setup    # once; then reconnect the keyboard
+./mk75
+```
+
+**Mac** (macOS 11 or later, music needs 14.2):
+
+```sh
+curl -fL -o mk75 "https://github.com/m3h3d1/lingbao-mk75/releases/latest/download/mk75-mac-$(uname -m)"
+chmod +x mk75
+./mk75
+```
+
+Under System Settings, Privacy & Security, allow your terminal in Input Monitoring, and for music in Screen & System Audio Recording, then restart the terminal. If you download with a browser instead, macOS also blocks the first start until you click Open Anyway there.
+
+The downloaded file takes the same options as `probe.py` below, for example `./mk75 --read-config`.
+
+## Run from source
+
+This needs only Python 3. On Linux, install the access rule once:
 
 ```sh
 sudo cp udev/70-lingbao-mk75.rules /etc/udev/rules.d/
@@ -112,15 +137,9 @@ The modes are: 1 audio dance, 2 dazzling, 3 clouds and snow, 4 light field, 5 gu
 
 `python3 -m mk75.preview` runs the modes without a keyboard and saves snapshots in `preview/`. Add mode numbers, or `--live` for desktop audio.
 
-## Single file
+## Build
 
-`./build.sh` (needs [uv](https://docs.astral.sh/uv/)) makes `dist/mk75`, which runs on 64-bit PC Linux without Python.
-
-```sh
-./mk75 setup          # once: installs the access rule
-./mk75                # web page
-./mk75 --read-config  # same options as probe.py
-```
+`./build.sh` (needs [uv](https://docs.astral.sh/uv/)) makes the file for the system it runs on, in `dist/`.
 
 The first change over each connection asks you to confirm that the keyboard is an MK75.
 
