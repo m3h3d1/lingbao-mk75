@@ -6,6 +6,19 @@ from mk75 import player
 
 
 class PlayerTests(unittest.TestCase):
+    def setUp(self):
+        which = patch.object(player.shutil, "which", return_value="/usr/bin/tool")
+        which.start()
+        self.addCleanup(which.stop)
+
+    def test_missing_sound_tools_leave_the_keyboard_alone(self):
+        with (
+            patch.object(player.shutil, "which", return_value=None), patch.object(player, "update_lighting") as update,
+            self.assertRaisesRegex(ValueError, "Install pulseaudio-utils"),
+        ):
+            player.music_mode(object(), bytearray(128), 1)
+        update.assert_not_called()
+
     def test_music_pulse_streams_frames_and_restores_effect(self):
         class Stream:
             def __init__(self):

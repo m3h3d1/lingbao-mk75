@@ -50,6 +50,20 @@ Effect colors are red, green, blue, yellow, purple, cyan, white and rainbow. Sav
 
 These controls passed settings readback. Visible effects can differ from driver labels. Each operation locks the device through verification. If a write cannot be verified, read the current state before retrying.
 
+## Single file
+
+`./build.sh` packs everything into `dist/mk75`, which runs on 64-bit PC Linux without Python. It needs [uv](https://docs.astral.sh/uv/) to build.
+
+```sh
+./mk75 setup          # once: access rule, asks for your password
+./mk75                # the web page
+./mk75 --read-config  # same options as probe.py
+```
+
+Music also needs `pactl` and `parec`, from the package `pulseaudio-utils` (`libpulse` on Arch).
+
+Other keyboards share the MK75's USB IDs, so the first change over each connection asks you to confirm that it is an MK75. The answer is kept in `~/.config/lingbao-mk75/keyboards`.
+
 ## Web page
 
 ```sh
@@ -225,6 +239,7 @@ python3 probe.py --music-mode 1 --music-color 00ffff --music-brightness 2 --musi
 ## Project files
 
 - [probe.py](probe.py) and [web.py](web.py) start the command line and the web page.
+- [build.sh](build.sh) makes the single file.
 - [mk75](mk75) holds the program:
   - [cable.py](mk75/cable.py) and [wireless.py](mk75/wireless.py) talk to the keyboard.
   - [device.py](mk75/device.py) finds the keyboard and names its keys and effects.

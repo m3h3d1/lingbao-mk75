@@ -261,7 +261,7 @@ async function call(path, body) {
   try {
     response = await fetch(path, {method: body ? "POST" : "GET", headers: {"X-Token": data.token}, body: body && JSON.stringify(body)});
   } catch {
-    throw new Error("The MK75 program is not running. Start it again with: python3 web.py");
+    throw new Error("The MK75 program is not running. Start it again");
   }
   const reply = await response.json();
   if (!response.ok) throw new Error(reply.error);
@@ -275,6 +275,15 @@ function say(text, bad = false) {
 
 // Requests run one after another. Only the last reply is shown, so quick clicks do not jump back.
 function run(path, body, done) {
+  if (body && state?.confirmed === false) {
+    if (!confirm(`Found: ${state.name}\n\nOther keyboards share the MK75's USB IDs, and changing one of those could break its settings.\n\nIs this a LINGBAO MK75?`)) {
+      say("Nothing was changed");
+      return refresh();
+    }
+    const name = state.name;
+    state.confirmed = true;
+    run("/api/confirm", {name});
+  }
   waiting++;
   if (body) say("Saving…");
   queue = queue.then(async () => {

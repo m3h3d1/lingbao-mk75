@@ -44,6 +44,18 @@ BLUETOOTH_NAME = "MK75 Bluetooth (3554:fa07)"
 RECEIVER_ID = "0003:00003554:0000FA09"
 RECEIVER_NAME = "MK75 2.4 GHz receiver (3554:fa09)"
 WIRELESS_NAMES = (BLUETOOTH_NAME, RECEIVER_NAME)
+CONFIRMED = Path.home() / ".config/lingbao-mk75/keyboards"
+
+
+def confirmed(name):
+    """Other models share the MK75's IDs, so the user confirms each connection once."""
+    return CONFIRMED.exists() and name in CONFIRMED.read_text(encoding="utf-8").splitlines()
+
+
+def confirm(name):
+    CONFIRMED.parent.mkdir(parents=True, exist_ok=True)
+    with CONFIRMED.open("a", encoding="utf-8") as output:
+        output.write(name + "\n")
 
 
 def discover_devices():

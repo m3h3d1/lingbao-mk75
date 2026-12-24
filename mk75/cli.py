@@ -5,16 +5,17 @@ import fcntl
 import json
 import os
 import re
+import sys
 from pathlib import Path
 
-from . import wireless
+from . import __version__, wireless
 from .cable import (
     BRIGHTNESS_EFFECTS, COLOR_SLOTS, EFFECT_COLORS, EFFECT_MODES, SIDE_COLORS, SIDE_MODES,
     SLEEP_SECONDS, SPEED_EFFECTS, apply_profile, backup, describe_device, describe_lighting, describe_side_light,
     lighting_profile, read_battery, read_colors, read_config, read_key_map, remap_key, restore_backup, set_color, update_device,
     update_lighting, update_side_light, validate_backup, validate_profile,
 )
-from .device import EFFECT_NAMES, KEY_CODES, KEY_SLOTS, WIRELESS_NAMES, discover_devices, select_device
+from .device import EFFECT_NAMES, KEY_CODES, KEY_SLOTS, WIRELESS_NAMES, confirm, confirmed, discover_devices, select_device
 from .music import MODES, NAMES
 from .player import music_mode, music_pulse
 
@@ -32,6 +33,20 @@ def parse_profile(path, parser, validate=validate_profile):
     except (OSError, ValueError) as error:
         parser.error(f"invalid file {path}: {error}")
     return profile
+
+
+def confirm_model(name):
+    if confirmed(name):
+        return True
+    print("Other keyboards share the MK75's USB IDs, and changing one of those could break its settings.")
+    if not sys.stdin.isatty():
+        print("Run this once in a terminal to confirm that it is an MK75.")
+        return False
+    if input(f"Is {name} a LINGBAO MK75? [y/N] ").strip().lower() not in ("y", "yes"):
+        print("Nothing was changed.")
+        return False
+    confirm(name)
+    return True
 
 
 def main(argv=None):
@@ -75,6 +90,7 @@ def main(argv=None):
     parser.add_argument("--music-gentle", action="store_true", help="lower bars and weaker reactions in --music-mode")
     parser.add_argument("--show-frames", action="store_true", help="print each --music-mode frame, for web.py")
     parser.add_argument("--device", type=Path, help="device path, needed only when several are connected")
+    parser.add_argument("--version", action="version", version=f"mk75 {__version__}")
     args = parser.parse_args(argv)
 
     if args.list_effects:
@@ -155,6 +171,9 @@ def main(argv=None):
     )):
         print("Without the cable only --read-config, main lighting, side lights, sleep and debounce work. "
               "Connect the USB cable for this.")
+        return 1
+
+    if writes and not confirm_model(dict(matches)[node]):
         return 1
 
     operation_name = "open"

@@ -3,6 +3,7 @@
 import array
 import contextlib
 import fcntl
+import shutil
 import signal
 import subprocess
 import time
@@ -24,6 +25,8 @@ def send_frame(device, payload):
 @contextlib.contextmanager
 def host_audio(device, config, off, *options):
     """Capture desktop audio with the built-in effect off, then restore it."""
+    if not (shutil.which("pactl") and shutil.which("parec")):
+        raise ValueError("Music needs pactl and parec. Install pulseaudio-utils (libpulse on Arch)")
     original_effect = config[10]
     process = None
 

@@ -28,6 +28,7 @@ class FakeKeyboard(server.Keyboard):
         self.table = bytearray(384)
         self.layers = [bytes([layer]) * 510 + b"\x5a\xa5" for layer in range(4)]
         self.writes = []
+        self.name, self.known = "Keyboard", ["Keyboard"]
 
     @contextlib.contextmanager
     def open(self):
@@ -58,6 +59,8 @@ class FakeKeyboard(server.Keyboard):
         key_map = {slot: b"key" for slot in (*server.KEY_SLOTS.values(), 23)}
         return (
             patch.object(server, "discover_devices", side_effect=AssertionError("real keyboard")),
+            patch.object(server, "confirmed", side_effect=lambda name: name in self.known),
+            patch.object(server, "confirm", side_effect=self.known.append),
             patch.object(server, "read_battery", return_value={"level": 80, "status": "charging"}),
             patch.object(server.wireless, "read_colors", lambda _device: bytes(self.table[:378])),
             patch.object(server.wireless, "write_colors", self.write_colors),
@@ -121,6 +124,18 @@ class WebTests(unittest.TestCase):
     def test_effects_the_windows_app_hides_are_not_offered(self):
         self.assertEqual([effect["id"] for effect in server.PAGE_DATA["effects"]],
                          [0, 1, 2, 3, 4, 5, 7, 8, 10, 11, 12, 13, 15, 16, 17, 21])
+
+    def test_changes_wait_until_the_keyboard_is_confirmed(self):
+        self.start()
+        self.keyboard.known.clear()
+        self.assertFalse(self.request("/api/state")[1]["confirmed"])
+        with patch.object(server.subprocess, "Popen") as popen:
+            for path, data in (("/api/lighting", {"brightness": 1}), ("/api/music", {"mode": 1}), ("/api/confirm", {"name": "Other"})):
+                self.assertEqual(self.request(path, data)[0], 400)
+            popen.assert_not_called()
+        self.assertEqual(self.keyboard.writes, [])
+        self.assertTrue(self.request("/api/confirm", {"name": "Keyboard"})[1]["confirmed"])
+        self.assertEqual(self.request("/api/lighting", {"brightness": 1})[0], 200)
 
     def test_lighting_and_side_changes(self):
         self.start()

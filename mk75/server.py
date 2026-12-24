@@ -23,7 +23,7 @@ from .cable import (
     SIDE_MODES, SLEEP, SLEEP_SECONDS, SPEED_EFFECTS, apply_profile, backup, lighting_profile, read_battery, read_colors,
     read_config, read_key_map, restore_backup, update_device, update_lighting, update_side_light, validate_profile,
 )
-from .device import BLUETOOTH_NAME, EFFECT_NAMES, KEY_SLOTS, RECEIVER_NAME, discover_devices, select_device
+from .device import BLUETOOTH_NAME, EFFECT_NAMES, KEY_SLOTS, RECEIVER_NAME, confirm, confirmed, discover_devices, select_device
 from .music import MODES, NAMES, RECTS
 
 PORT = 8075
@@ -85,6 +85,7 @@ def paint_wirelessly(device, painted):
 class Keyboard:
     def __init__(self, device=None):
         self.device = device
+        self.name = None
         self.lock = threading.Lock()
         self.last = None
         self.battery = None
@@ -107,7 +108,8 @@ class Keyboard:
                     time.sleep(0.1)
             else:
                 raise ValueError("Another program is using the keyboard")
-            yield device, LINKS.get(dict(matches)[node], "cable")
+            self.name = dict(matches)[node]
+            yield device, LINKS.get(self.name, "cable")
 
     def read(self, device, link):
         return read_config(device) if link == "cable" else wireless.read_config(device)
@@ -130,6 +132,8 @@ class Keyboard:
             colors = {str(slot): table[slot::COLOR_SLOTS].hex() for slot in KEY_SLOTS.values()}
         self.last = {
             "link": link,
+            "name": self.name,
+            "confirmed": confirmed(self.name),
             "battery": self.battery,
             "sleep": config[SLEEP] * 30 if config[SLEEP] * 30 in SLEEP_SECONDS else None,
             "profiles": sorted((path.stem for path in PROFILES.glob("*.json")), key=str.lower),
@@ -156,10 +160,24 @@ class Keyboard:
                 self.check_battery(device, link)
                 return {**self.describe(device, link, config), "notice": notice}
 
+    def confirm(self, data):
+        with self.lock:
+            with self.open():
+                if data != {"name": self.name}:
+                    raise ValueError("Another keyboard is connected now. Reload the page")
+                if not confirmed(self.name):
+                    confirm(self.name)
+        return self.state()
+
+    def check_confirmed(self):
+        if not confirmed(self.name):
+            raise ValueError("First confirm that this keyboard is an MK75. Reload the page")
+
     def change(self, action):
         with self.lock:
             self.stop_music()
             with self.open() as (device, link):
+                self.check_confirmed()
                 config = self.read(device, link)
                 write = None if link == "cable" else wireless.write_config
                 return self.describe(device, link, action(device, link, config, write))
@@ -263,10 +281,11 @@ class Keyboard:
             with self.open() as (device, link):
                 if link != "cable":
                     raise ValueError("Connect the cable for music")
+                self.check_confirmed()
                 self.describe(device, link, self.read(device, link))
                 node = device.name
-            command = [sys.executable, str(HERE.parent / "probe.py"), "--device", str(node), "--music-mode", str(mode),
-                       "--music-brightness", str(brightness), "--show-frames"]
+            command = [sys.executable] if getattr(sys, "frozen", False) else [sys.executable, str(HERE.parent / "probe.py")]
+            command += ["--device", str(node), "--music-mode", str(mode), "--music-brightness", str(brightness), "--show-frames"]
             if color:
                 command += ["--music-color", color]
             if gentle:
@@ -357,7 +376,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         keyboard = self.server.keyboard
         action = {
-            "/api/lighting": keyboard.set_lighting, "/api/side": keyboard.set_side,
+            "/api/confirm": keyboard.confirm, "/api/lighting": keyboard.set_lighting, "/api/side": keyboard.set_side,
             "/api/colors": keyboard.set_colors, "/api/music": keyboard.set_music,
             "/api/sleep": keyboard.set_sleep, "/api/profile": keyboard.set_profile,
             "/api/backup": keyboard.backup, "/api/restore": keyboard.restore,
@@ -387,11 +406,11 @@ def make_server(keyboard, port=PORT):
     return server
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--device", type=Path, help="device path, needed only when several are connected")
     parser.add_argument("--no-browser", action="store_true", help="do not open the page")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     url = f"http://127.0.0.1:{PORT}"
     try:
         server = make_server(Keyboard(args.device))

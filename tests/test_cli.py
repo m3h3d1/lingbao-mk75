@@ -18,6 +18,33 @@ class ProbeTests(unittest.TestCase):
         discover = patch.object(cli, "discover_devices", return_value=[])
         discover.start()
         self.addCleanup(discover.stop)
+        known = patch.object(cli, "confirmed", return_value=True)
+        known.start()
+        self.addCleanup(known.stop)
+
+    def test_first_change_asks_whether_it_is_an_mk75(self):
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(device, "CONFIRMED", Path(directory) / "new/keyboards"), patch.object(cli, "confirmed", device.confirmed),
+            patch.object(cli.sys, "stdin") as stdin, patch("builtins.input", return_value="n") as answer,
+            contextlib.redirect_stdout(io.StringIO()),
+        ):
+            stdin.isatty.return_value = False
+            self.assertFalse(cli.confirm_model("Keyboard"))
+            answer.assert_not_called()
+            stdin.isatty.return_value = True
+            self.assertFalse(cli.confirm_model("Keyboard"))
+            answer.return_value = "y"
+            self.assertTrue(cli.confirm_model("Keyboard"))
+            answer.return_value = "n"
+            self.assertTrue(cli.confirm_model("Keyboard"))
+            self.assertFalse(cli.confirm_model("Other"))
+            with (
+                patch.object(cli, "discover_devices", return_value=[(Path("/dev/hidraw1"), "Other")]),
+                patch.object(cli, "confirmed", return_value=False), patch.object(Path, "open") as opened,
+            ):
+                self.assertEqual(cli.main(["--set-effect", "1"]), 1)
+            opened.assert_not_called()
 
     def test_effect_catalog_has_driver_names_and_controls(self):
         output = io.StringIO()
