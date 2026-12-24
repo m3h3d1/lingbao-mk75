@@ -1,12 +1,10 @@
 """Wired MK75 HID reports and lighting configuration."""
 
-import fcntl
 import re
 import time
 
 CONFIG_HEADER = bytes.fromhex("00 00 01 00 80 00")
-SET_FEATURE = 0xC2084806
-GET_FEATURE = 0xC2084807
+REPORT, REPORT_SIZE = 0x06, 520
 EFFECT_MODES = {effect: int(effect == 18) for effect in range(19)}
 OFF, CUSTOM_EFFECT = 0, 21
 EFFECT_MODES[CUSTOM_EFFECT] = 1
@@ -19,24 +17,17 @@ COLOR_EFFECTS = tuple(effect for effect in BRIGHTNESS_EFFECTS if effect not in (
 
 
 def query_report(device, header):
-    report_size = 520
-    request = bytearray(report_size)
-    request[:8] = header
-    response = bytearray(report_size)
-    response[0] = request[0]
-
-    fcntl.ioctl(device, SET_FEATURE, request)
+    device.send_feature(header + bytes(REPORT_SIZE - len(header)))
     time.sleep(0.1)
-    length = fcntl.ioctl(device, GET_FEATURE, response)
-    return response, length
+    return device.get_feature(REPORT, REPORT_SIZE)
 
 
 def read_config(device):
     header = b"\x06\x84" + CONFIG_HEADER
-    response, length = query_report(device, header)
+    response = query_report(device, header)
     config = response[8:136]
-    if length < 136 or response[:8] != header or config[-2:] != b"\x5a\xa5":
-        raise ValueError(f"Unexpected configuration reply ({length} bytes)")
+    if len(response) < 136 or response[:8] != header or config[-2:] != b"\x5a\xa5":
+        raise ValueError(f"Unexpected configuration reply ({len(response)} bytes)")
     return config
 
 
@@ -49,17 +40,17 @@ def battery(data):
 
 def read_battery(device):
     header = bytes.fromhex("06 87 02 00 01 00 02 00")
-    response, length = query_report(device, header)
-    if length < 10 or response[:8] != header:
-        raise ValueError(f"Unexpected battery reply ({length} bytes)")
+    response = query_report(device, header)
+    if len(response) < 10 or response[:8] != header:
+        raise ValueError(f"Unexpected battery reply ({len(response)} bytes)")
     return battery(response[8:10])
 
 
 def read_key_layer(device, layer):
     header = bytes((0x06, 0x83, layer, 0, 1, 0, 0, 2))
-    response, length = query_report(device, header)
-    if length != len(response) or response[:8] != header or response[-2:] != b"\x5a\xa5":
-        raise ValueError(f"Unexpected key-map reply ({length} bytes)")
+    response = query_report(device, header)
+    if len(response) != REPORT_SIZE or response[:8] != header or response[-2:] != b"\x5a\xa5":
+        raise ValueError(f"Unexpected key-map reply ({len(response)} bytes)")
     return response[8:]
 
 
@@ -88,9 +79,9 @@ def read_key_map(device):
 
 def _read_color_table(device):
     header = bytes.fromhex("06 86 00 00 01 00 80 01")
-    response, length = query_report(device, header)
-    if length < 392 or response[:8] != header:
-        raise ValueError(f"Unexpected color-table reply ({length} bytes)")
+    response = query_report(device, header)
+    if len(response) < 392 or response[:8] != header:
+        raise ValueError(f"Unexpected color-table reply ({len(response)} bytes)")
     return bytearray(response[8:392])
 
 
@@ -101,7 +92,7 @@ def read_colors(device):
 
 def _write_verified(device, report, read_back, expected, label, command):
     try:
-        fcntl.ioctl(device, SET_FEATURE, report)
+        device.send_feature(report)
         time.sleep(0.5)
         result = read_back(device)
     except (OSError, ValueError) as error:

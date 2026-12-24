@@ -12,6 +12,9 @@ INSTALLED = Path("/etc/udev/rules.d") / RULE.name
 
 
 def setup():
+    if sys.platform == "darwin":
+        print("A Mac needs no setup. If macOS asks, allow Input Monitoring for your terminal.")
+        return 0
     if INSTALLED.exists() and INSTALLED.read_bytes() == RULE.read_bytes():
         print("Keyboard access is already set up.")
         return 0

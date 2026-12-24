@@ -1,12 +1,14 @@
 import socket
+import sys
 import threading
 import unittest
 from unittest.mock import patch
 
 from mk75 import wireless
+from mk75.hid import linux
 
 
-class Keyboard:
+class Keyboard(linux.Device):
     """A fake keyboard that loses one part of its first reply."""
 
     def __init__(self, confirm=True, spoil=False):
@@ -14,14 +16,12 @@ class Keyboard:
         self.block = bytes(126) + b"\x5a\xa5"
         self.colors = bytes(range(126)) * 3
         self.confirm, self.lose, self.pieces, self.sent = confirm, {3}, {}, []
-        self.host, self.device = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        host, self.device = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        super().__init__(host)
         threading.Thread(target=self.serve, daemon=True).start()
 
-    def fileno(self):
-        return self.host.fileno()
-
     def close(self):
-        self.host.close()
+        self.file.close()
 
     def serve(self):
         while data := self.device.recv(64):
@@ -51,6 +51,7 @@ class Keyboard:
         self.device.close()
 
 
+@unittest.skipIf(sys.platform == "darwin", "the wireless connections work on Linux only")
 @patch.object(wireless, "REPLY_SECONDS", 0.05)
 class WirelessTests(unittest.TestCase):
     def keyboard(self, **options):

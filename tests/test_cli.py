@@ -7,9 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from mk75 import cli, device
-
-
-DISCOVER_DEVICES = device.discover_devices
+from mk75.hid import linux, lock
 
 
 class ProbeTests(unittest.TestCase):
@@ -18,6 +16,9 @@ class ProbeTests(unittest.TestCase):
         discover = patch.object(cli, "discover_devices", return_value=[])
         discover.start()
         self.addCleanup(discover.stop)
+        opener = patch.object(cli, "open_device", linux.open_device)
+        opener.start()
+        self.addCleanup(opener.stop)
         known = patch.object(cli, "confirmed", return_value=True)
         known.start()
         self.addCleanup(known.stop)
@@ -77,24 +78,6 @@ class ProbeTests(unittest.TestCase):
             device.select_device([(a, "one")], b)
         self.assertEqual(device.select_device([(a, "one"), (b, "two")], b), b)
 
-    def test_discovery_lists_settings_interfaces_only(self):
-        with tempfile.TemporaryDirectory() as directory:
-            entries = []
-            for index, hid_id in enumerate([
-                "0003:0000258A:0000010C", "0003:0000258A:0000010C",
-                "0005:00003554:0000FA07", "0003:00003554:0000FA09", "0003:00003554:0000FA09",
-            ]):
-                entry = Path(directory) / f"hidraw{index}"
-                (entry / "device").mkdir(parents=True)
-                (entry / "device" / "uevent").write_text(f"HID_ID={hid_id}\nHID_NAME=Keyboard\n")
-                (entry / "bInterfaceNumber").write_text("00" if index in (0, 4) else "01")
-                entries.append(entry)
-            with patch.object(Path, "glob", return_value=entries), contextlib.redirect_stdout(io.StringIO()) as output:
-                self.assertEqual(DISCOVER_DEVICES(), [
-                    (Path("/dev/hidraw1"), "Keyboard"), (Path("/dev/hidraw2"), device.BLUETOOTH_NAME),
-                    (Path("/dev/hidraw3"), device.RECEIVER_NAME),
-                ])
-
     def test_stale_device_fails_even_for_discovery(self):
         with (
             patch.object(cli, "discover_devices", return_value=[(Path("/dev/hidraw2"), "MK75")]),
@@ -131,7 +114,7 @@ class ProbeTests(unittest.TestCase):
         with (
             patch.object(cli, "discover_devices", return_value=[(node, "MK75")]) as discover,
             patch.object(Path, "open"),
-            patch.object(cli.fcntl, "flock"),
+            patch.object(lock.fcntl, "flock"),
             patch.object(cli, "set_color") as save,
             contextlib.redirect_stdout(io.StringIO()),
             contextlib.redirect_stderr(io.StringIO()),
@@ -324,7 +307,7 @@ class ProbeTests(unittest.TestCase):
         with (
             patch.object(cli, "discover_devices", return_value=[(node, "MK75")]),
             patch.object(Path, "open"),
-            patch.object(cli.fcntl, "flock", side_effect=lambda *_: events.append("lock")),
+            patch.object(lock.fcntl, "flock", side_effect=lambda *_: events.append("lock")),
             patch.object(cli, "read_config", side_effect=lambda _: events.append("hid") or bytes(128)),
             patch.object(cli, "read_battery", side_effect=ValueError("No battery reply")),
             contextlib.redirect_stdout(io.StringIO()),
@@ -337,13 +320,13 @@ class ProbeTests(unittest.TestCase):
         with (
             patch.object(cli, "discover_devices", return_value=[(node, "MK75")]),
             patch.object(Path, "open"),
-            patch.object(cli.fcntl, "flock", side_effect=OSError("disconnected")),
+            patch.object(lock.fcntl, "flock", side_effect=OSError("disconnected")),
             patch.object(cli, "read_config") as read,
             contextlib.redirect_stdout(io.StringIO()) as output,
         ):
             self.assertEqual(cli.main(["--read-config"]), 1)
         read.assert_not_called()
-        self.assertIn(f"{node}: lock failed", output.getvalue())
+        self.assertIn(f"{node}: open failed", output.getvalue())
 
     def test_denied_open_reports_path_and_operation_without_hid(self):
         node = Path("/dev/hidraw1")
@@ -366,7 +349,7 @@ class ProbeTests(unittest.TestCase):
         with (
             patch.object(cli, "discover_devices", return_value=[(node, "MK75")]),
             patch.object(Path, "open"),
-            patch.object(cli.fcntl, "flock"),
+            patch.object(lock.fcntl, "flock"),
             patch.object(cli, "read_config", return_value=config),
             patch.object(cli, "update_lighting", side_effect=ValueError("Could not verify update. Run --read-config before retrying.")) as update,
             contextlib.redirect_stdout(output),

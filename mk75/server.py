@@ -2,7 +2,6 @@
 
 import argparse
 import contextlib
-import fcntl
 import functools
 import hmac
 import json
@@ -12,7 +11,6 @@ import signal
 import subprocess
 import sys
 import threading
-import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -23,7 +21,8 @@ from .cable import (
     SIDE_MODES, SLEEP, SLEEP_SECONDS, SPEED_EFFECTS, apply_profile, backup, lighting_profile, read_battery, read_colors,
     read_config, read_key_map, restore_backup, update_device, update_lighting, update_side_light, validate_profile,
 )
-from .device import BLUETOOTH_NAME, EFFECT_NAMES, KEY_SLOTS, RECEIVER_NAME, confirm, confirmed, discover_devices, select_device
+from .device import BLUETOOTH_NAME, EFFECT_NAMES, KEY_SLOTS, RECEIVER_NAME, confirm, confirmed, select_device
+from .hid import discover_devices, open_device
 from .music import MODES, NAMES, RECTS
 
 PORT = 8075
@@ -99,15 +98,7 @@ class Keyboard:
     def open(self):
         matches = discover_devices()
         node = select_device(matches, self.device)
-        with node.open("r+b", buffering=0) as device:
-            for attempt in range(20):
-                try:
-                    fcntl.flock(device, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except BlockingIOError:
-                    time.sleep(0.1)
-            else:
-                raise ValueError("Another program is using the keyboard")
+        with open_device(node, patience=2) as device:
             self.name = dict(matches)[node]
             yield device, LINKS.get(self.name, "cable")
 

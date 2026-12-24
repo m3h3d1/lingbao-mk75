@@ -1,47 +1,49 @@
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from mk75 import cable
 
 
 class ProtocolTests(unittest.TestCase):
+    def setUp(self):
+        self.device = Mock()
+
     def test_config_rejects_short_reply_wrong_address_and_missing_signature(self):
         report = bytearray(520)
         report[:8] = b"\x06\x84" + cable.CONFIG_HEADER
         report[134:136] = b"\x5a\xa5"
         with patch.object(cable, "query_report") as query:
-            query.return_value = report, 136
-            self.assertEqual(cable.read_config(object()), report[8:136])
+            query.return_value = report[:136]
+            self.assertEqual(cable.read_config(self.device), report[8:136])
             for index, length in ((None, 135), (4, 136), (135, 136)):
                 bad = report.copy()
                 if index is not None:
                     bad[index] ^= 1
-                query.return_value = bad, length
+                query.return_value = bad[:length]
                 with self.assertRaises(ValueError):
-                    cable.read_config(object())
+                    cable.read_config(self.device)
 
     def test_profile_exports_supported_levels_only_and_skips_identical_writes(self):
-        with patch.object(cable.fcntl, "ioctl") as ioctl:
-            for effect in range(19):
-                config = bytearray(128)
-                config[9:11] = bytes((int(effect == 18), effect))
-                offset = 0x3A + (effect - 1) * 2
-                config[offset:offset + 2] = b"\x04\x07"
-                expected = {"version": 1, "effect": effect, "side": dict.fromkeys(cable.SIDE_FIELDS, 0)}
-                if effect != 0:
-                    expected["brightness"] = 4
-                    if effect != 1:
-                        expected["speed"] = 0
-                if effect in cable.COLOR_EFFECTS:
-                    expected["color"] = 7
-                profile = cable.lighting_profile(config)
-                self.assertEqual(profile, expected)
-                result = cable.update_lighting(
-                    object(), config, profile.get("brightness"), profile.get("speed"), effect
-                )
-                self.assertEqual(result, config)
-            ioctl.assert_not_called()
+        for effect in range(19):
+            config = bytearray(128)
+            config[9:11] = bytes((int(effect == 18), effect))
+            offset = 0x3A + (effect - 1) * 2
+            config[offset:offset + 2] = b"\x04\x07"
+            expected = {"version": 1, "effect": effect, "side": dict.fromkeys(cable.SIDE_FIELDS, 0)}
+            if effect != 0:
+                expected["brightness"] = 4
+                if effect != 1:
+                    expected["speed"] = 0
+            if effect in cable.COLOR_EFFECTS:
+                expected["color"] = 7
+            profile = cable.lighting_profile(config)
+            self.assertEqual(profile, expected)
+            result = cable.update_lighting(
+                self.device, config, profile.get("brightness"), profile.get("speed"), effect
+            )
+            self.assertEqual(result, config)
+        self.device.send_feature.assert_not_called()
 
     def test_rejects_invalid_profiles(self):
         valid = {"version": 1, "effect": 2, "brightness": 0, "speed": 4}
@@ -71,14 +73,12 @@ class ProtocolTests(unittest.TestCase):
         expected[9:11] = b"\x01\x12"
         expected[0x5c:0x5e] = b"\x04\x0b"
         with (
-            patch.object(cable.fcntl, "ioctl") as ioctl,
             patch.object(cable.time, "sleep"),
             patch.object(cable, "read_config", return_value=expected),
         ):
-            device = object()
-            self.assertEqual(cable.update_lighting(device, config, 4, 0, 18), expected)
-            ioctl.assert_called_once_with(
-                device, cable.SET_FEATURE, b"\x06\x04" + cable.CONFIG_HEADER + expected + bytes(384)
+            self.assertEqual(cable.update_lighting(self.device, config, 4, 0, 18), expected)
+            self.device.send_feature.assert_called_once_with(
+                b"\x06\x04" + cable.CONFIG_HEADER + expected + bytes(384)
             )
             self.assertEqual(config[10], 7)
 
@@ -91,10 +91,10 @@ class ProtocolTests(unittest.TestCase):
         changed = config.copy()
         changed[0x12:0x16] = bytes(4)
         with patch.object(cable, "_write_config", side_effect=lambda _, updated: updated) as write:
-            self.assertEqual(cable.apply_profile(object(), changed, profile)[0x12:0x16], bytes((3, 2, 4, 1)))
+            self.assertEqual(cable.apply_profile(self.device, changed, profile)[0x12:0x16], bytes((3, 2, 4, 1)))
             self.assertEqual(write.call_count, 1)
             old = {"version": 1, "effect": 7}
-            self.assertEqual(cable.apply_profile(object(), changed, old), changed)
+            self.assertEqual(cable.apply_profile(self.device, changed, old), changed)
             self.assertEqual(write.call_count, 1)
         with self.assertRaisesRegex(ValueError, "side lights"):
             cable.validate_profile({**profile, "side": {**profile["side"], "color": 7}})
@@ -121,7 +121,7 @@ class ProtocolTests(unittest.TestCase):
         current = {"config": config, "table": table}
         commands = []
 
-        def ioctl(_device, _request, report):
+        def send(report):
             commands.append((report[1], report[2]))
             self.assertEqual(len(report), 520)
             if report[1] == 0x03:
@@ -135,18 +135,18 @@ class ProtocolTests(unittest.TestCase):
             patch.object(cable, "read_config", side_effect=lambda _: bytearray(current["config"])),
             patch.object(cable, "_read_color_table", side_effect=lambda _: bytearray(current["table"])),
             patch.object(cable, "read_key_layer", side_effect=lambda _, layer: layers[layer]),
-            patch.object(cable.fcntl, "ioctl", side_effect=ioctl),
             patch.object(cable.time, "sleep"),
         ):
-            data = json.loads(json.dumps(cable.backup(None)))
-            self.assertEqual(cable.restore_backup(None, config, data), config)
+            device = Mock(send_feature=send)
+            data = json.loads(json.dumps(cable.backup(device)))
+            self.assertEqual(cable.restore_backup(device, config, data), config)
             self.assertEqual(commands, [])
 
             changed = bytearray(config)
             changed[10] = 13
             current.update(config=changed, table=bytearray(384))
             layers[1][0] = 8
-            restored = cable.restore_backup(None, changed, data)
+            restored = cable.restore_backup(device, changed, data)
             self.assertEqual(commands, [(0x06, 0), (0x04, 0), (0x03, 1)])
             self.assertEqual(restored, config)
             self.assertEqual(current["table"], table[:378] + bytes(6))
@@ -161,9 +161,9 @@ class ProtocolTests(unittest.TestCase):
                 {**data, "key_map": data["key_map"][:3]}, {**data, "key_map": [None] * 4}, [], None,
             ):
                 with self.assertRaises(ValueError):
-                    cable.restore_backup(None, config, bad)
+                    cable.restore_backup(device, config, bad)
             with self.assertRaisesRegex(ValueError, "cable"):
-                cable.restore_backup(None, wireless, data)
+                cable.restore_backup(device, wireless, data)
             self.assertEqual(commands, [])
 
     def test_effect_color_sleep_and_debounce_change_only_their_own_bits(self):
@@ -206,7 +206,7 @@ class ProtocolTests(unittest.TestCase):
             expected = config.copy()
             expected[offset] = value
             with patch.object(cable, "_write_config", side_effect=lambda _, updated: updated) as write:
-                self.assertEqual(cable.update_side_light(object(), config, **{name: value}), expected)
+                self.assertEqual(cable.update_side_light(self.device, config, **{name: value}), expected)
                 write.assert_called_once()
 
     def test_side_light_refuses_bad_values_and_skips_identical_writes(self):
@@ -215,10 +215,10 @@ class ProtocolTests(unittest.TestCase):
         unknown = config.copy()
         unknown[0x14] = 9
         with patch.object(cable, "_write_config") as write:
-            self.assertIs(cable.update_side_light(object(), config, mode=3), config)
+            self.assertIs(cable.update_side_light(self.device, config, mode=3), config)
             for target, change in ((config, {"color": 7}), (config, {"speed": 5}), (unknown, {"mode": 1})):
                 with self.assertRaises(ValueError):
-                    cable.update_side_light(object(), target, **change)
+                    cable.update_side_light(self.device, target, **change)
             write.assert_not_called()
         self.assertIn("mode 3 (steady), color red, brightness 1, speed 2", cable.describe_side_light(config))
         self.assertIn("unverified", cable.describe_side_light(unknown))
@@ -227,14 +227,14 @@ class ProtocolTests(unittest.TestCase):
         config = bytearray(128)
         config[10] = 7
         for response in (config, OSError("disconnected")):
+            self.device.reset_mock()
             with (
-                patch.object(cable.fcntl, "ioctl") as ioctl,
                 patch.object(cable.time, "sleep"),
                 patch.object(cable, "read_config", side_effect=[response]),
                 self.assertRaisesRegex(ValueError, "--read-config"),
             ):
-                cable.update_lighting(object(), config, None, None, 2)
-            ioctl.assert_called_once()
+                cable.update_lighting(self.device, config, None, None, 2)
+            self.device.send_feature.assert_called_once()
 
     def test_set_color_preserves_other_slots(self):
         config = bytearray(128)
@@ -246,11 +246,10 @@ class ProtocolTests(unittest.TestCase):
             patch.object(cable, "read_config", return_value=config),
             patch.object(cable, "read_key_map", return_value={1: b"\x00\x00\x00\x35"}),
             patch.object(cable, "_read_color_table", side_effect=(bytearray(colors), updated)),
-            patch.object(cable.fcntl, "ioctl") as ioctl,
             patch.object(cable.time, "sleep"),
         ):
-            cable.set_color(object(), 1, (1, 2, 3))
-        report = ioctl.call_args.args[2]
+            cable.set_color(self.device, 1, (1, 2, 3))
+        report = self.device.send_feature.call_args.args[0]
         self.assertEqual(report[:8], bytes.fromhex("06 06 00 00 01 00 7a 01"))
         self.assertEqual(report[8:], updated[:378] + bytes(134))
 
@@ -268,14 +267,12 @@ class ProtocolTests(unittest.TestCase):
             patch.object(cable, "read_key_map", return_value={0: b"", 9: b"", 35: b""}),
             patch.object(cable, "_read_color_table", side_effect=[original, expected, expected, expected]),
             patch.object(cable, "read_config", return_value=custom),
-            patch.object(cable.fcntl, "ioctl") as ioctl,
             patch.object(cable.time, "sleep"),
         ):
-            device = object()
-            self.assertEqual(cable.apply_profile(device, config, profile), custom)
-            self.assertEqual(cable.lighting_profile(custom, device), profile)
-            self.assertEqual(cable.apply_profile(device, custom, profile), custom)
-        self.assertEqual([call.args[2] for call in ioctl.call_args_list], [
+            self.assertEqual(cable.apply_profile(self.device, config, profile), custom)
+            self.assertEqual(cable.lighting_profile(custom, self.device), profile)
+            self.assertEqual(cable.apply_profile(self.device, custom, profile), custom)
+        self.assertEqual([call.args[0] for call in self.device.send_feature.call_args_list], [
             bytes.fromhex("06 06 00 00 01 00 7a 01") + expected[:378] + bytes(134),
             bytes.fromhex("06 04 00 00 01 00 80 00") + custom + bytes(384),
         ])
@@ -285,15 +282,14 @@ class ProtocolTests(unittest.TestCase):
         config[9:12] = bytes.fromhex("00 07 20")
         with (
             patch.object(cable, "read_key_map", return_value={0: b"key"}),
-            patch.object(cable.fcntl, "ioctl") as ioctl,
         ):
             for colors in ({}, [], {"0": "fake"}, {"126": "000000"}, {"01": "000000"}, {"1": "000000"}):
                 with self.subTest(colors=colors), self.assertRaises(ValueError):
-                    cable.apply_profile(object(), config, {"version": 1, "effect": 21, "colors": colors})
+                    cable.apply_profile(self.device, config, {"version": 1, "effect": 21, "colors": colors})
             config[11] = 0x21
             with self.assertRaises(ValueError):
-                cable.update_lighting(object(), config, None, None, 21)
-            ioctl.assert_not_called()
+                cable.update_lighting(self.device, config, None, None, 21)
+            self.device.send_feature.assert_not_called()
 
     def test_failed_custom_profile_attempts_restoration_and_reports_failure(self):
         config = bytearray(128)
@@ -308,7 +304,7 @@ class ProtocolTests(unittest.TestCase):
                 patch.object(cable, "read_config", return_value=config),
                 self.assertRaisesRegex(ValueError, "Restoration failed" if restore_error else "^write failed$"),
             ):
-                cable.apply_profile(object(), config, profile)
+                cable.apply_profile(self.device, config, profile)
             self.assertEqual(write.call_args.args[1], bytes(384))
 
     def test_set_color_skips_write_when_color_is_unchanged(self):
@@ -319,23 +315,21 @@ class ProtocolTests(unittest.TestCase):
             patch.object(cable, "read_config", return_value=config),
             patch.object(cable, "read_key_map", return_value={0: b"key"}),
             patch.object(cable, "_read_color_table", return_value=colors),
-            patch.object(cable.fcntl, "ioctl") as ioctl,
         ):
-            cable.set_color(object(), 0, (1, 2, 3))
-        ioctl.assert_not_called()
+            cable.set_color(self.device, 0, (1, 2, 3))
+        self.device.send_feature.assert_not_called()
 
     def test_set_color_requires_supported_mode_and_populated_slot(self):
         config = bytearray(128)
         with (
             patch.object(cable, "read_config", return_value=config),
             patch.object(cable, "read_key_map", return_value={0: b"key"}),
-            patch.object(cable.fcntl, "ioctl") as ioctl,
         ):
             for mode, slot in (("00 07 20", 0), ("01 15 21", 0), ("01 15 20", 1), ("00 04 20", 126)):
                 config[9:12] = bytes.fromhex(mode)
                 with self.subTest(mode=mode, slot=slot), self.assertRaises(ValueError):
-                    cable.set_color(object(), slot, (1, 2, 3))
-            ioctl.assert_not_called()
+                    cable.set_color(self.device, slot, (1, 2, 3))
+            self.device.send_feature.assert_not_called()
 
     def test_set_color_rejects_mismatched_readback(self):
         config = bytearray(128)
@@ -345,26 +339,24 @@ class ProtocolTests(unittest.TestCase):
             patch.object(cable, "read_config", return_value=config),
             patch.object(cable, "read_key_map", return_value={0: b"key"}),
             patch.object(cable, "_read_color_table", side_effect=(bytearray(colors), colors)),
-            patch.object(cable.fcntl, "ioctl"),
             patch.object(cable.time, "sleep"),
             self.assertRaisesRegex(ValueError, "readback differs"),
         ):
-            cable.set_color(object(), 0, (1, 2, 3))
+            cable.set_color(self.device, 0, (1, 2, 3))
 
     def test_color_table_decodes_channels_and_rejects_short_reply(self):
         report = bytearray(520)
         report[:8] = bytes.fromhex("06 86 00 00 01 00 80 01")
         report[8], report[134], report[260] = 1, 2, 3
-        with patch.object(cable, "query_report", return_value=(report, 392)) as query:
-            colors = cable.read_colors(object())
+        with patch.object(cable, "query_report", return_value=report[:392]) as query:
+            colors = cable.read_colors(self.device)
             self.assertEqual(len(colors), 126)
             self.assertEqual(colors[0], (1, 2, 3))
-            query.return_value = report, 391
+            query.return_value = report[:391]
             with self.assertRaises(ValueError):
-                cable.read_colors(object())
+                cable.read_colors(self.device)
 
     def test_speed_preserves_other_settings(self):
-        device = object()
         config = bytearray(128)
         config[10] = 15
         config[0x57] = 0x47
@@ -372,15 +364,12 @@ class ProtocolTests(unittest.TestCase):
         expected[0x57] = 0x37
 
         with (
-            patch.object(cable.fcntl, "ioctl") as ioctl,
             patch.object(cable.time, "sleep"),
             patch.object(cable, "read_config", return_value=expected),
         ):
-            self.assertEqual(cable.update_lighting(device, config, None, 3), expected)
-            target, operation, report = ioctl.call_args.args
+            self.assertEqual(cable.update_lighting(self.device, config, None, 3), expected)
+            report, = self.device.send_feature.call_args.args
 
-        self.assertIs(target, device)
-        self.assertEqual(operation, cable.SET_FEATURE)
         self.assertEqual(report, b"\x06\x04" + cable.CONFIG_HEADER + expected + bytes(384))
         self.assertEqual(config[0x57], 0x47)
 
@@ -390,18 +379,18 @@ class ProtocolTests(unittest.TestCase):
         report[8:12] = b"\x00\x00\x00\x29"
         report[-2:] = b"\x5a\xa5"
 
-        with patch.object(cable, "query_report", return_value=(report, len(report))):
-            self.assertEqual(cable.read_key_map(object()), {0: b"\x00\x00\x00\x29"})
+        with patch.object(cable, "query_report", return_value=report):
+            self.assertEqual(cable.read_key_map(self.device), {0: b"\x00\x00\x00\x29"})
             report[-1] = 0
             with self.assertRaises(ValueError):
-                cable.read_key_map(object())
+                cable.read_key_map(self.device)
 
     def test_battery_reply_is_checked(self):
         header = bytes.fromhex("0687020001000200")
         for data, expected in ((b"\x64\x11", (100, "fully charged")), (b"\x32\x10", (50, "charging")), (b"\x32\x77", (50, None))):
-            with patch.object(cable, "query_report", return_value=(header + data, 10)):
+            with patch.object(cable, "query_report", return_value=header + data):
                 self.assertEqual(tuple(cable.read_battery(None).values()), expected)
-        for reply in ((header + b"\xff\x01", 10), (bytes(10), 10), (header, 8)):
+        for reply in (header + b"\xff\x01", bytes(10), header):
             with patch.object(cable, "query_report", return_value=reply), self.assertRaises(ValueError):
                 cable.read_battery(None)
 
@@ -410,7 +399,7 @@ class ProtocolTests(unittest.TestCase):
         config[9:12] = 0, 12, 0x20
         profile = {"version": 1, "effect": 2, "brightness": 1, "speed": 2, "color": 5}
         with patch.object(cable, "_write_config", side_effect=lambda _device, updated: updated):
-            self.assertEqual(cable.apply_profile(object(), config, profile)[0x3C:0x3E], b"\x01\x25")
+            self.assertEqual(cable.apply_profile(self.device, config, profile)[0x3C:0x3E], b"\x01\x25")
         for bad in ({**profile, "color": 8}, {**profile, "effect": 3}):
             with self.assertRaises(ValueError):
                 cable.validate_profile(bad)

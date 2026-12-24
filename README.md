@@ -126,7 +126,7 @@ The first change over each connection asks you to confirm that the keyboard is a
 
 ## Project
 
-- `mk75/`: keyboard communication (`cable.py`, `wireless.py`, `device.py`), music (`audio.py`, `music.py`, `player.py`, `preview.py`), command line (`cli.py`) and web page (`server.py`, `page.html`)
+- `mk75/`: keyboard messages (`cable.py`, `wireless.py`), names (`device.py`), access on each system (`hid/`), music (`audio.py`, `music.py`, `player.py`, `preview.py`), command line (`cli.py`) and web page (`server.py`, `page.html`)
 - `tests/`: run with `python3 -m unittest`, no keyboard needed
 - [PROTOCOL.md](docs/PROTOCOL.md): how the keyboard is controlled
 - [ROADMAP.md](docs/ROADMAP.md): what is missing or unchecked

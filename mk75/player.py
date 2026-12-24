@@ -2,7 +2,6 @@
 
 import array
 import contextlib
-import fcntl
 import signal
 import time
 
@@ -18,7 +17,7 @@ def send_frame(device, payload):
     report = bytearray(520)
     report[:8] = bytes.fromhex("06 08 00 00 01 00") + len(payload).to_bytes(2, "little")
     report[8:8 + len(payload)] = payload
-    fcntl.ioctl(device, 0xC2084806, report)
+    device.send_feature(report)
 
 
 @contextlib.contextmanager

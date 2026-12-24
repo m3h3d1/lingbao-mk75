@@ -12,6 +12,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from mk75 import cable, server
+from mk75.hid import linux, lock
 
 
 class FakeKeyboard(server.Keyboard):
@@ -333,7 +334,8 @@ class WebTests(unittest.TestCase):
     def test_busy_keyboard_does_not_hang(self):
         with (
             patch.object(server, "discover_devices", return_value=[(server.Path("/dev/null"), "MK75")]),
-            patch.object(server.fcntl, "flock", side_effect=BlockingIOError), patch.object(server.time, "sleep"),
+            patch.object(server, "open_device", linux.open_device), patch.object(lock.fcntl, "flock", side_effect=BlockingIOError),
+            patch.object(lock.time, "sleep"), patch.object(lock.time, "monotonic", side_effect=range(9)),
             self.assertRaisesRegex(ValueError, "Another program"),
         ):
             server.Keyboard().state()

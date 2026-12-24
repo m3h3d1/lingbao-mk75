@@ -1,7 +1,5 @@
 """Read and write MK75 settings and key colors over Bluetooth or the 2.4 GHz receiver (HID report 0x13)."""
 
-import os
-import select
 import time
 
 from .cable import battery
@@ -20,26 +18,25 @@ def message(command, total=1, index=0, data=b""):
     return bytes(report)
 
 
-def _send(fd, report):
-    while select.select([fd], [], [], 0)[0]:
-        os.read(fd, 64)  # drop late replies to an earlier request
-    os.write(fd, report)
+def _send(device, report):
+    while device.read(0):
+        pass  # drop late replies to an earlier request
+    device.write(report)
 
 
-def _replies(fd, command):
+def _replies(device, command):
     end = time.monotonic() + REPLY_SECONDS
-    while (left := end - time.monotonic()) > 0 and select.select([fd], [], [], left)[0]:
-        data = os.read(fd, 64)
+    while (left := end - time.monotonic()) > 0 and (data := device.read(left)):
         # key presses share this node and are ignored
         if len(data) == SIZE and data[:2] == bytes((REPORT, command)) and sum(data[:-1]) & 0xFF == data[-1]:
             yield data
 
 
-def _read_once(fd, command, size):
+def _read_once(device, command, size):
     parts = {}
     for _ in range(15):  # replies often get lost, so collect over several requests
-        _send(fd, message(command))
-        for data in _replies(fd, command):
+        _send(device, message(command))
+        for data in _replies(device, command):
             total, index = data[2], data[3]
             parts[index] = data[5:5 + (data[4] & 0x0F)]
             if len(parts) == total or index == total - 1:
@@ -52,10 +49,9 @@ def _read_once(fd, command, size):
 
 
 def _read(device, command, size):
-    fd = device.fileno()
-    previous = _read_once(fd, command, size)
+    previous = _read_once(device, command, size)
     for _ in range(3):
-        current = _read_once(fd, command, size)
+        current = _read_once(device, command, size)
         if current == previous:
             return current
         previous = current
@@ -73,21 +69,20 @@ def read_colors(device):
 
 def read_battery(device):
     for _ in range(3):
-        _send(device.fileno(), message(BATTERY))
-        for data in _replies(device.fileno(), BATTERY):
+        _send(device, message(BATTERY))
+        for data in _replies(device, BATTERY):
             if data[4] & 0x0F == 2 and not data[2] & 0x80:
                 return battery(data[5:7])
     raise ValueError("No battery reply")
 
 
 def _write(device, command, updated):
-    fd = device.fileno()
     chunks = [updated[i:i + CHUNK] for i in range(0, len(updated), CHUNK)]
     for index, chunk in enumerate(chunks):
         for _ in range(6):
             time.sleep(0.015)
-            _send(fd, message(command, len(chunks), index, chunk))
-            answer = next((data for data in _replies(fd, command) if data[3] == index), None)
+            _send(device, message(command, len(chunks), index, chunk))
+            answer = next((data for data in _replies(device, command) if data[3] == index), None)
             if answer and not answer[2] & 0x80:
                 break
         else:

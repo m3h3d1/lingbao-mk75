@@ -1,9 +1,7 @@
 """Locate the MK75's vendor HID interface and manage its lighting."""
 
 import argparse
-import fcntl
 import json
-import os
 import re
 import sys
 from pathlib import Path
@@ -15,7 +13,8 @@ from .cable import (
     lighting_profile, read_battery, read_colors, read_config, read_key_map, remap_key, restore_backup, set_color, update_device,
     update_lighting, update_side_light, validate_backup, validate_profile,
 )
-from .device import EFFECT_NAMES, KEY_CODES, KEY_SLOTS, WIRELESS_NAMES, confirm, confirmed, discover_devices, select_device
+from .device import EFFECT_NAMES, KEY_CODES, KEY_SLOTS, WIRELESS_NAMES, confirm, confirmed, select_device
+from .hid import access, discover_devices, open_device
 from .music import MODES, NAMES
 from .player import music_mode, music_pulse
 
@@ -155,12 +154,7 @@ def main(argv=None):
     for path, name in matches:
         print(name if name in WIRELESS_NAMES else f"{name} (258a:010c), USB interface 01")
         print(f"Device node: {path}")
-        if not path.exists():
-            print("The device node is absent in this environment.")
-        elif not os.access(path, os.R_OK | os.W_OK):
-            print("The current user lacks read/write access.")
-        else:
-            print("Read/write permissions are available.")
+        print(access(path))
 
     if discovery_only:
         return 0
@@ -178,9 +172,7 @@ def main(argv=None):
 
     operation_name = "open"
     try:
-        with node.open("r+b", buffering=0) as device:
-            operation_name = "lock"
-            fcntl.flock(device, fcntl.LOCK_EX)
+        with open_device(node) as device:
             if args.read_key_map:
                 operation_name = "key-map read"
                 for index, entry in read_key_map(device).items():

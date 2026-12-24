@@ -1,4 +1,4 @@
-"""Find the keyboard, and the names of its keys and effects."""
+"""Names of the keyboard's connections, keys and effects, and choosing between keyboards."""
 
 from pathlib import Path
 
@@ -39,9 +39,7 @@ KEY_CODES = {
     **{key: bytes((0, 1 << bit, 0, 0)) for bit, key in enumerate(MODIFIERS)},
 }
 
-BLUETOOTH_ID = "0005:00003554:0000FA07"
 BLUETOOTH_NAME = "MK75 Bluetooth (3554:fa07)"
-RECEIVER_ID = "0003:00003554:0000FA09"
 RECEIVER_NAME = "MK75 2.4 GHz receiver (3554:fa09)"
 WIRELESS_NAMES = (BLUETOOTH_NAME, RECEIVER_NAME)
 CONFIRMED = Path.home() / ".config/lingbao-mk75/keyboards"
@@ -56,30 +54,6 @@ def confirm(name):
     CONFIRMED.parent.mkdir(parents=True, exist_ok=True)
     with CONFIRMED.open("a", encoding="utf-8") as output:
         output.write(name + "\n")
-
-
-def discover_devices():
-    matches = []
-    for entry in sorted(Path("/sys/class/hidraw").glob("hidraw*")):
-        device = entry / "device"
-        try:
-            properties = dict(
-                line.split("=", 1) for line in (device / "uevent").read_text().splitlines()
-            )
-            hid_id = properties.get("HID_ID")
-            if hid_id == BLUETOOTH_ID:
-                matches.append((Path("/dev") / entry.name, BLUETOOTH_NAME))
-                continue
-            if hid_id not in ("0003:0000258A:0000010C", RECEIVER_ID):
-                continue
-            interface = device.resolve().parent
-            if (interface / "bInterfaceNumber").read_text().strip() != "01":
-                continue
-        except FileNotFoundError:
-            continue
-        name = RECEIVER_NAME if hid_id == RECEIVER_ID else properties.get("HID_NAME", "MK75 candidate")
-        matches.append((Path("/dev") / entry.name, name))
-    return matches
 
 
 def select_device(matches, selected):

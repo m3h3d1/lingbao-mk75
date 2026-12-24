@@ -2,6 +2,7 @@
 
 import contextlib
 import ctypes
+import sys
 from ctypes import CFUNCTYPE, POINTER, byref, c_char_p, c_int, c_size_t, c_uint8, c_uint32, c_void_p
 
 READY, FAILED = 4, 5
@@ -41,6 +42,8 @@ def library(name, functions):
 
 def speaker_source():
     """Name the default speakers' own recording source, so the microphone is never used."""
+    if sys.platform == "darwin":
+        raise ValueError("Music does not work on a Mac yet")
     pulse = library("libpulse.so.0", {
         "pa_mainloop_new": (c_void_p,),
         "pa_mainloop_get_api": (c_void_p, c_void_p),
