@@ -103,6 +103,13 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; m
 #profiles button { font-size: 13.5px; padding: 7px 11px; }
 #profiles button:first-child { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; }
 .hint { color: var(--soft); margin: 0; }
+main:has(.manual:not([hidden])) #stage { position: sticky; top: 0; z-index: 1; }
+.manual { columns: 3 300px; column-gap: 14px; }
+.manual section { break-inside: avoid; margin-bottom: 14px; }
+.manual div { display: grid; grid-template-columns: 132px 1fr; gap: 10px; align-items: baseline; margin: 0 -8px; padding: 4px 8px; border-radius: 8px; font-size: 14px; }
+.manual div:hover { background: var(--chip); }
+.manual .hint { font-size: 13px; margin-top: 8px; }
+kbd { display: inline-block; font: inherit; font-size: 12.5px; padding: 0 6px; border-radius: 5px; background: var(--cap); border: 1px solid var(--edge); border-bottom-width: 2px; }
 @media (max-width: 960px) {
   .columns { grid-template-columns: 1fr 1fr; }
   .columns > :first-child { grid-column: 1 / -1; }
@@ -131,6 +138,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; m
       <button data-tab="keys">Key colors</button>
       <button data-tab="music">Music</button>
       <button data-tab="settings">Settings</button>
+      <button data-tab="manual">Manual</button>
     </nav>
     <div class="right"><div id="link">Looking for the keyboard</div><span class="hint" id="charging" hidden>Charging</span><button id="theme"></button></div>
   </header>
@@ -224,6 +232,8 @@ input[type=checkbox] { accent-color: var(--accent); width: 18px; height: 18px; m
       <input id="restore-file" type="file" accept=".json,application/json" hidden>
     </section>
   </div>
+
+  <div class="manual" data-panel="manual"></div>
 </main>
 
 <script>
@@ -252,6 +262,62 @@ const PRESETS = [
 ];
 const LOOKS = ["Bars across the keyboard", "Rings from the center", "One bar per row", "Color follows loudness",
   "Bass moving left to right", "Circles on each beat", "Three wide bars", "Drops and flashes", "Ripples in each row", "Scrolling wave"];
+// Title, note, then what to press and what it does. Shortcuts use Fn; a plain string is a knob action.
+const MANUAL = [
+  ["Main lights", "Some effects ignore color or speed.", [
+    [["\\"], "Next effect, or off"],
+    [["tab"], "Next color"],
+    [["up"], "Brighter"],
+    [["down"], "Dimmer"],
+    [["right"], "Faster"],
+    [["left"], "Slower"],
+    [["esc"], "Back to the default lighting. Bluetooth pairings are kept"],
+  ]],
+  ["Side lights", "This page cannot see side light changes made with Fn.", [
+    [["right shift"], "Next mode"],
+    [["/"], "Next color"],
+    [["right alt"], "Next brightness, or off"],
+    [["right ctrl"], "Next speed"],
+  ]],
+  ["Knob", "Hold it to switch between office and gaming. The Win key flashes green for office, blue for gaming.", [
+    ["Office: turn", "Volume"],
+    ["Office: press", "Mute"],
+    ["Gaming: turn", "Brightness"],
+    ["Gaming: press", "Next effect"],
+  ]],
+  ["Connection", "First set the switch next to the knob to 2.4G or BT. To pair Bluetooth, choose MK75-5.0 on the computer.", [
+    [["1", "2", "3"], "Press to use Bluetooth device 1, 2 or 3. To pair, hold until it flashes blue quickly"],
+    [["`"], "To pair the receiver, hold until it flashes cyan quickly, then plug the receiver in"],
+    [["b"], "Battery level, shown on F1 to F10"],
+  ]],
+  ["Extra keys", "", [
+    [["delete"], "Insert"],
+    [["end"], "Home"],
+    [["u"], "Print Screen"],
+    [["i"], "Scroll Lock"],
+    [["o"], "Pause"],
+    [["win"], "Lock or unlock the Win key"],
+  ]],
+  ["Computer type", "", [
+    [["w"], "Windows"],
+    [["e"], "Mac"],
+    [["q"], "Android"],
+  ]],
+  ["F keys", "This is for Windows mode. In Mac and Android mode they work without Fn, and Fn gives F1 to F12. There, F1 and F2 change the screen brightness and F4 shows the desktop.", [
+    [["f1"], "Home page"],
+    [["f2"], "Mail"],
+    [["f3"], "Switch window"],
+    [["f4"], "File explorer"],
+    [["f5"], "Dimmer key lights"],
+    [["f6"], "Brighter key lights"],
+    [["f7"], "Previous song"],
+    [["f8"], "Play or pause"],
+    [["f9"], "Next song"],
+    [["f10"], "Mute"],
+    [["f11"], "Volume down"],
+    [["f12"], "Volume up"],
+  ]],
+];
 const LINKS = {cable: "Cable", bluetooth: "Bluetooth", receiver: "Receiver"};
 
 let state = null, tab = "lighting", draft = {}, mode = 1, musicColor = null, waiting = 0, queue = Promise.resolve();
@@ -481,8 +547,10 @@ function fromHex(hex) {
   const color = rgb(hex), strength = Math.max(...color) / 255;
   return [strength ? mix(color.map((value) => value / strength), [205, 210, 215], .32) : color, strength];
 }
-let live = null, preview = [];
+let live = null, preview = [], pointed = null;
+const shortcuts = new Set(["fn"]);
 function keyLight(key, time, now) {
+  if (tab === "manual") return [LEDS.cyan, (pointed ?? shortcuts).has(key.name) ? pointed ? 1 : .35 : 0];
   if (!state) return [[0, 0, 0], 0];
   if (tab === "keys") return fromHex(draft[key.slot] ?? state.colors?.[key.slot] ?? "000000");
   const frame = state.music ? live : tab === "music" ? preview[Math.floor(now / 60) % preview.length] : null;
@@ -567,7 +635,7 @@ function draw() {
   }
   $("#switch").setAttribute("y", {receiver: 29.5, cable: 36.5, bluetooth: 43.5}[state?.link] ?? 36.5);
   const effect = data.effects.find((item) => item.id === state?.effect) || {};
-  const [showing, about] = busy ? ["", ""] : tab === "keys" ? ["Key colors", "Colors are softer here than on the keyboard"]
+  const [showing, about] = tab === "manual" ? ["Shortcuts", "Point at one below to see its keys"] : busy ? ["", ""] : tab === "keys" ? ["Key colors", "Colors are softer here than on the keyboard"]
     : state.music ? [data.music[state.music - 1], "Live from your keyboard"]
     : tab === "music" ? [data.music[mode - 1], "Preview with a test sound"]
     : [effect.name ?? "Effect not offered for the MK75", REACTIVE.includes(state.effect) ? "Press some keys to see it react" : ""];
@@ -662,6 +730,23 @@ data.music.forEach((name, at) => {
   const item = button($("#modes"), name, () => { mode = at + 1; musicChanged(); }, at + 1);
   item.append(Object.assign(document.createElement("small"), {textContent: LOOKS[at]}));
 });
+
+const keyText = (name) => LABELS[name]?.length === 1 ? LABELS[name] : name.replace(/\b[a-z]/g, (letter) => letter.toUpperCase());
+const add = (parent, kind, text) => parent.appendChild(Object.assign(document.createElement(kind), {textContent: text}));
+for (const [title, note, lines] of MANUAL) {
+  const section = add($(".manual"), "section", "");
+  add(section, "h2", title);
+  for (const [press, does] of lines) {
+    const line = add(section, "div", ""), left = add(line, "span", "");
+    add(line, "span", does);
+    if (typeof press === "string") { left.textContent = press; continue; }
+    add(left, "kbd", "Fn");
+    press.forEach((name, at) => { left.append(at ? " / " : " + "); add(left, "kbd", keyText(name)); shortcuts.add(name); });
+    line.onpointerenter = () => { pointed = new Set(["fn", ...press]); };
+    line.onpointerleave = () => { pointed = null; };
+  }
+  if (note) add(section, "p", note).className = "hint";
+}
 
 const rgb = (hex) => [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16));
 for (const [name, stops, place = (key) => key.u] of PRESETS) {

@@ -36,7 +36,7 @@ Then give your terminal access:
 
 ### What happens next
 
-Your browser opens `http://127.0.0.1:8075`, a page only this computer can see. Use it to change effects, side lights, key colors, music, profiles and sleep time, and to make backups. Press Ctrl+C in the terminal to stop it.
+Your browser opens `http://127.0.0.1:8075`, a page only this computer can see. Use it to change effects, side lights, key colors, music, profiles and sleep time, and to make backups. Its Manual tab lists the keyboard's own shortcuts, such as Fn+B for the battery level. Press Ctrl+C in the terminal to stop it.
 
 **Check that your keyboard is an MK75.** Other keyboards use the same USB IDs, so the first change over each connection asks you to confirm.
 
